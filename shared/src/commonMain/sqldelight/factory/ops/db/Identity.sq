@@ -1,0 +1,89 @@
+CREATE TABLE factory (
+    id TEXT NOT NULL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE app_user (
+    id TEXT NOT NULL PRIMARY KEY,
+    login_name TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE role (
+    code TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL
+);
+
+CREATE TABLE user_factory_access (
+    user_id TEXT NOT NULL REFERENCES app_user(id),
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    role_code TEXT NOT NULL REFERENCES role(code),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, factory_id, role_code)
+);
+
+countUsers:
+SELECT COUNT(*) FROM app_user;
+
+insertFactory:
+INSERT INTO factory(id, code, name, status, created_at)
+VALUES (?, ?, ?, ?, ?);
+
+insertFactoryIgnore:
+INSERT OR IGNORE INTO factory(id, code, name, status, created_at)
+VALUES (?, ?, ?, ?, ?);
+
+insertUser:
+INSERT INTO app_user(id, login_name, display_name, password_hash, status, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+insertRole:
+INSERT INTO role(code, name) VALUES (?, ?);
+
+insertRoleIgnore:
+INSERT OR IGNORE INTO role(code, name) VALUES (?, ?);
+
+grantFactoryAccess:
+INSERT INTO user_factory_access(user_id, factory_id, role_code, created_at)
+VALUES (?, ?, ?, ?);
+
+grantFactoryAccessIgnore:
+INSERT OR IGNORE INTO user_factory_access(user_id, factory_id, role_code, created_at)
+VALUES (?, ?, ?, ?);
+
+findUserByLogin:
+SELECT id, login_name, display_name, password_hash, status
+FROM app_user
+WHERE login_name = ?;
+
+findUsersByPasswordHash:
+SELECT id, login_name, display_name, password_hash, status
+FROM app_user
+WHERE password_hash = ?;
+
+updatePasswordHash:
+UPDATE app_user
+SET password_hash = ?
+WHERE login_name = ?;
+
+findRolesForUser:
+SELECT role_code FROM user_factory_access WHERE user_id = ?;
+
+findFactoriesForUser:
+SELECT factory_id FROM user_factory_access WHERE user_id = ?;
+
+listUsersInFactory:
+SELECT app_user.id, app_user.display_name, user_factory_access.role_code
+FROM app_user
+INNER JOIN user_factory_access ON user_factory_access.user_id = app_user.id
+WHERE user_factory_access.factory_id = ? AND app_user.status = 'ACTIVE'
+ORDER BY app_user.display_name;
+
+countFactoryAccess:
+SELECT COUNT(*) FROM user_factory_access WHERE user_id = ? AND factory_id = ?;

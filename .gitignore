@@ -1,0 +1,13 @@
+.gradle/
+build/
+**/build/
+.idea/
+local.properties
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+DerivedData/
+.kotlin/
+*.iml
+*.log
+.env*
+.DS_Store

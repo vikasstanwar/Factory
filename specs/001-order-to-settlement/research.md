@@ -20,7 +20,7 @@
 
 ## Decision: Local accounts and factory-scoped permissions
 
-- **Decision**: Users, roles, and factory access live in the local database. Passwords are hashed on device. Every use case checks factory access before it reads or writes. Owner and Master are the two navigation shells.
+- **Decision**: Users, roles, and factory access live in the local database. Passwords are hashed on device. Every use case checks factory access and the role permission before it reads or writes. Owner and Master are the first navigation shells. The other roles in `docs/interface-design.md` have their own shells.
 - **Rationale**: There is no identity server in the first release. The business rule is still factory scope and segregation of duties. The owner approves payouts. The master confirms output. A worker cannot clear their own dispute.
 - **Alternatives considered**: A single shared PIN would not satisfy segregation or cross-factory tests. Online OAuth needs a network the first release does not have.
 

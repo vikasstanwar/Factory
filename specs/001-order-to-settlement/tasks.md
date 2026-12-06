@@ -11,7 +11,7 @@
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
-- **[Story]**: Which user story this task belongs to (US1–US8)
+- **[Story]**: Which user story this task belongs to (US1–US9). US9 is the setup story and comes before US1 in the build order.
 - Include exact file paths in descriptions
 
 ## Path Conventions
@@ -26,13 +26,13 @@
 
 **Purpose**: Gradle project for one Android and iOS app
 
-- [ ] T001 Create the Gradle settings, root build, and version catalog pinning Kotlin 2.4.20, Compose Multiplatform 1.13.0, and SQLDelight 2.4.1 in `settings.gradle.kts`, `build.gradle.kts`, and `gradle/libs.versions.toml`
-- [ ] T002 Create the shared Kotlin Multiplatform module for Android (minSdk 26) and iOS (16+) in `shared/build.gradle.kts`
-- [ ] T003 Create the Compose Multiplatform application module and Android host in `composeApp/build.gradle.kts` and `composeApp/src/androidMain/`
-- [ ] T004 Create the iOS host that launches the shared Compose entry in `iosApp/`
-- [ ] T005 [P] Add ktlint to the root build in `build.gradle.kts`
-- [ ] T006 [P] Record the stack decision, the assumptions in `specs/001-order-to-settlement/spec.md`, and the undecided rates, wastage, conversions, rounding, Hindi labels, and phone-to-phone sync in `docs/decisions.md`, `docs/assumptions.md`, `docs/open-questions.md`, and `docs/progress.md`
-- [ ] T007 [P] Point `README.md` at `specs/001-order-to-settlement/spec.md`, the plan, and the Android and iOS run commands
+- [X] T001 Create the Gradle settings, root build, and version catalog pinning Kotlin 2.4.20, Compose Multiplatform 1.13.0, and SQLDelight 2.4.1 in `settings.gradle.kts`, `build.gradle.kts`, and `gradle/libs.versions.toml`
+- [X] T002 Create the shared Kotlin Multiplatform module for Android (minSdk 26) and iOS (16+) in `shared/build.gradle.kts`
+- [X] T003 Create the Compose Multiplatform application module and Android host in `composeApp/build.gradle.kts` and `composeApp/src/androidMain/`
+- [X] T004 Create the iOS host that launches the shared Compose entry in `iosApp/`
+- [X] T005 [P] Add ktlint to the root build in `build.gradle.kts`
+- [X] T006 [P] Record the stack decision, the assumptions in `specs/001-order-to-settlement/spec.md`, and the undecided rates, wastage, conversions, rounding, Hindi labels, and phone-to-phone sync in `docs/decisions.md`, `docs/assumptions.md`, `docs/open-questions.md`, and `docs/progress.md`
+- [X] T007 [P] Point `README.md` at `specs/001-order-to-settlement/spec.md`, the plan, and the Android and iOS run commands
 
 ---
 
@@ -55,18 +55,41 @@
 - [ ] T018 Implement insert-only audit writes in `shared/src/commonMain/kotlin/factory/ops/data/audit/AuditWriter.kt`
 - [ ] T019 Add Android and iOS SQLDelight drivers in `shared/src/androidMain/kotlin/factory/ops/data/DriverFactory.kt` and `shared/src/iosMain/kotlin/factory/ops/data/DriverFactory.kt`
 - [ ] T020 Wire repositories and guards in `shared/src/commonMain/kotlin/factory/ops/data/AppGraph.kt`
-- [ ] T021 Seed one factory, one owner, one master, one customer, one worker, and one loom, with no rate and no wastage percent, in `shared/src/commonMain/kotlin/factory/ops/data/seed/PilotSeed.kt`
-- [ ] T022 Build sign-in plus empty owner and master shells from `contracts/screens.md` in `composeApp/src/commonMain/kotlin/factory/ops/ui/AppRoot.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/shell/RoleShell.kt`
+- [ ] T021 Seed one factory and one user for each role in `docs/prd.md`, plus one customer, one worker, and one loom, with no rate, no currency default, and no wastage percent, in `shared/src/commonMain/kotlin/factory/ops/data/seed/PilotSeed.kt`
+- [ ] T022 Build sign-in plus the owner and master shells from `docs/interface-design.md` in `composeApp/src/commonMain/kotlin/factory/ops/ui/AppRoot.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/shell/RoleShell.kt`. Other role shells use the same scaffold when their story starts.
 - [ ] T023 Put English copy in `composeApp/src/commonMain/composeResources/values/strings.xml`
-- [ ] T024 [P] Build owner master-data screens for factories, parties, products, units, and rate cards in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/MastersScreen.kt`
+- [ ] T024 [P] Build the remaining catalog screens for products, units, and rate cards in `composeApp/src/commonMain/kotlin/factory/ops/ui/admin/MastersScreen.kt`. Requesting parties, looms, and workers are US9, not this screen.
 
 **Checkpoint**: Owner and master can sign in on a phone. Cross-factory access fails the test. Story work can start.
 
 ---
 
+## Phase 2b: User Story 9 - Register requesting parties, looms, and workers (Priority: P1)
+
+**Goal**: The factory admin and the owner can add a requesting party, a loom, and a worker from a setup tile menu. The order coordinator cannot. The master can only assign records that already exist. No rate and no sign-in are created.
+
+**Independent Test**: The nine acceptance scenarios in spec User Story 9.
+
+### Tests for User Story 9
+
+- [X] T074 [P] [US9] Write the failing setup tests in `shared/src/commonTest/kotlin/factory/ops/catalog/RegisterFloorTest.kt` for duplicate party name, inactive party refused on a new order, duplicate loom number, retire refused while an allocation is open, down or retired loom refused, inactive worker refused, no rate and no user row on a worker, and order coordinator refused for a party, a loom, or a worker
+
+### Implementation for User Story 9
+
+- [X] T075 [US9] Implement `RegisterRequestingParty` and `DeactivateRequestingParty` in `shared/src/commonMain/kotlin/factory/ops/domain/catalog/PartyService.kt`
+- [X] T076 [US9] Implement `RegisterLoom` and `SetLoomStatus` in `shared/src/commonMain/kotlin/factory/ops/domain/production/LoomService.kt`. `RETIRED` fails while an allocation on that loom is open
+- [X] T077 [US9] Implement `RegisterWorker` and `DeactivateWorker` in `shared/src/commonMain/kotlin/factory/ops/domain/catalog/PartyService.kt`. Do not insert a user or a PIN. Do not store a rate
+- [X] T078 [P] [US9] Build the requesting-party list and add screen for the factory admin and the owner in `composeApp/src/commonMain/kotlin/factory/ops/ui/orders/PartiesScreen.kt`
+- [X] T079 [P] [US9] Build the loom register and the worker register for the factory admin and the owner in `composeApp/src/commonMain/kotlin/factory/ops/ui/admin/LoomsScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/admin/WorkersScreen.kt`
+- [X] T080 [US9] Limit the master loom board pickers to registered `AVAILABLE` looms and `ACTIVE` workers in `composeApp/src/commonMain/kotlin/factory/ops/ui/master/LoomBoardScreen.kt`. No free-text name or loom number
+
+**Checkpoint**: A party, a loom, and a worker can be added by the roles in WF-00, and the master cannot invent one while assigning a job.
+
+---
+
 ## Phase 3: User Story 1 - Record a customer purchase order (Priority: P1) 🎯 MVP
 
-**Goal**: The owner records a customer order, keeps sample revisions, and cannot plan a sample-required line until it is approved or an exception is recorded.
+**Goal**: The order coordinator records a customer order for an active requesting party, keeps sample revisions, and cannot plan a sample-required line until it is approved or an exception is recorded. The party comes from User Story 9.
 
 **Independent Test**: Revise a sample twice and confirm planning stays blocked. Approve the latest version and confirm planning opens. A repeat product with an approved specification can be planned without a new sample. A draft order cannot be scheduled.
 
@@ -81,9 +104,9 @@
 - [ ] T028 [US1] Implement `CreateCustomerOrder`, `AddOrderLine`, `ConfirmOrder`, and `ReleaseForPlanning` in `shared/src/commonMain/kotlin/factory/ops/domain/orders/CustomerOrderService.kt`. `ReleaseForPlanning` returns `SAMPLE_REQUIRED` when `sample_required` is true and there is no approval or exception.
 - [ ] T029 [US1] Implement `SubmitSample`, `RecordSampleFeedback`, `ApproveSample`, `AuthorizeSampleException`, and `ReviseSpecification` in `shared/src/commonMain/kotlin/factory/ops/domain/orders/SampleService.kt`. Approving inserts evidence. Revising an approved spec inserts a new version and does not update the approved row.
 - [ ] T030 [US1] Implement the SQLDelight order repository in `shared/src/commonMain/kotlin/factory/ops/data/orders/OrderRepository.kt`
-- [ ] T031 [US1] Build the owner order list, line editor, and sample history in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/OrdersScreen.kt`
+- [ ] T031 [US1] Build the order coordinator list, line editor, and sample history in `composeApp/src/commonMain/kotlin/factory/ops/ui/orders/OrdersScreen.kt`
 
-**Checkpoint**: User Story 1 is demonstrable on the owner shell without weaving, stock, or pay.
+**Checkpoint**: User Story 1 is demonstrable for the order coordinator without weaving, stock, or pay.
 
 ---
 
@@ -122,10 +145,10 @@
 ### Implementation for User Story 3
 
 - [ ] T039 [P] [US3] Create purchase, receipt, lot, stock-movement, and supplier-bill tables in `shared/src/commonMain/sqldelight/factory/ops/db/Inventory.sq`. `idempotency_key` is unique. Movement `kind` is one of `RECEIPT`, `ISSUE`, `TRANSFER`, `PROCESSING_SEND`, `PROCESSING_RETURN`, `CONSUMPTION`, `WASTE`, `RETURN`, `ADJUSTMENT`. On-hand is the sum of `quantity_signed`. Bill status is `DRAFT`, `ISSUED`, or `VOIDED`.
-- [ ] T040 [US3] Implement `CreateYarnPurchase`, `ReceiveYarn`, `ReceiveCustomerYarn`, and `ReverseMovement` in `shared/src/commonMain/kotlin/factory/ops/domain/inventory/InventoryService.kt`. A repeated idempotency key returns `IDEMPOTENT_REPLAY` and does not insert a second movement.
+- [ ] T040 [US3] Implement `CreateYarnPurchase`, `ReceiveYarn`, `ReceiveCustomerYarn`, and `ReverseMovement` in `shared/src/commonMain/kotlin/factory/ops/domain/inventory/InventoryService.kt`. A repeated idempotency key returns `IDEMPOTENT_REPLAY` and does not insert a second movement. The user who creates an adjustment cannot approve it.
 - [ ] T041 [US3] Implement `IssueSupplierBill` and `VoidBill` in `shared/src/commonMain/kotlin/factory/ops/domain/inventory/SupplierBillService.kt`. Void keeps the row and requires a reason.
 - [ ] T042 [US3] Implement the SQLDelight inventory repository in `shared/src/commonMain/kotlin/factory/ops/data/inventory/InventoryRepository.kt`
-- [ ] T043 [US3] Build purchase, receipt, lot ledger, and supplier bill screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/YarnScreen.kt`
+- [ ] T043 [US3] Build the procurement purchase screen and the storekeeper receipt, lot ledger, and supplier-bill screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/procurement/YarnScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/stores/ReceiptScreen.kt`
 
 **Checkpoint**: Yarn in and supplier bills work without dispatch or payroll.
 
@@ -146,7 +169,7 @@
 - [ ] T045 [P] [US4] Create inspection, defect, rework, and packing tables in `shared/src/commonMain/sqldelight/factory/ops/db/Quality.sq`. Accepted, held, rejected, rework, and released quantities are disjoint and their sum cannot exceed `inspected_quantity`.
 - [ ] T046 [US4] Implement `RecordInspection`, `ReleaseAfterRework`, and `PackReleased` in `shared/src/commonMain/kotlin/factory/ops/domain/quality/InspectionService.kt`. Packing held quantity returns `HELD`.
 - [ ] T047 [US4] Implement the SQLDelight quality repository in `shared/src/commonMain/kotlin/factory/ops/data/quality/QualityRepository.kt`
-- [ ] T048 [US4] Build the master inspection and packing screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/master/InspectionScreen.kt`
+- [ ] T048 [US4] Build the inspector inspection screen and the finishing packing screen in `composeApp/src/commonMain/kotlin/factory/ops/ui/quality/InspectionScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/finishing/PackingScreen.kt`
 
 **Checkpoint**: Released quantity is the only quantity later stories may ship.
 
@@ -168,7 +191,7 @@
 - [ ] T051 [US5] Implement `ConfirmDispatch` and `OrderProgress` in `shared/src/commonMain/kotlin/factory/ops/domain/dispatch/DispatchService.kt`. Quantity above remaining released quantity returns `OVERSHIP`.
 - [ ] T052 [US5] Implement `IssueCustomerBill` in `shared/src/commonMain/kotlin/factory/ops/domain/dispatch/CustomerBillService.kt`
 - [ ] T053 [US5] Implement the SQLDelight dispatch repository in `shared/src/commonMain/kotlin/factory/ops/data/dispatch/DispatchRepository.kt`
-- [ ] T054 [US5] Build the released-cloth picker, shipment, and customer bill screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/DispatchScreen.kt`
+- [ ] T054 [US5] Build the dispatch clerk released-cloth picker, shipment, challan, and customer bill screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/dispatch/DispatchScreen.kt`
 
 **Checkpoint**: The owner can send cloth back with a bill.
 
@@ -188,15 +211,15 @@
 
 - [ ] T056 [P] [US6] Create advance, earning-line, settlement, and payment tables in `shared/src/commonMain/sqldelight/factory/ops/db/Payroll.sq`. One settlement per factory, period, and worker. Payment `idempotency_key` is unique. Settlement status is `OPEN`, `CALCULATED`, `REVIEWED`, `APPROVED`, or `PAID`.
 - [ ] T057 [US6] Implement effective-dated rate lookup that returns `RULE_UNCONFIGURED` when no card covers the work date or when rounding is required but unconfigured, in `shared/src/commonMain/kotlin/factory/ops/domain/payroll/RateLookup.kt`
-- [ ] T058 [US6] Implement `RecordAdvance`, `CalculateSettlement`, `ApproveSettlement`, and `PaySettlement` in `shared/src/commonMain/kotlin/factory/ops/domain/payroll/SettlementService.kt`. Net = gross + approved adjustments − advances − deductions. A `PAID` settlement rejects line edits with `IMMUTABLE`.
+- [ ] T058 [US6] Implement `RecordAdvance`, `CalculateSettlement`, `ApproveSettlement`, and `PaySettlement` in `shared/src/commonMain/kotlin/factory/ops/domain/payroll/SettlementService.kt`. Net = gross + approved adjustments − advances − deductions. A `PAID` settlement rejects line edits with `IMMUTABLE`. When calculator and approver are different roles, the calculator cannot approve.
 - [ ] T059 [US6] Implement the SQLDelight payroll repository in `shared/src/commonMain/kotlin/factory/ops/data/payroll/PayrollRepository.kt`
-- [ ] T060 [US6] Build advances, disputes, calculation, approval, and payment screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/PayScreen.kt`. Do not show these actions on the master shell.
+- [ ] T060 [US6] Build advances, disputes, calculation, approval, and payment screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/accounts/PayScreen.kt`. Do not show these actions on the master shell. Approval is a separate permission from calculation.
 
 **Checkpoint**: Worker pay matches confirmed weaving and does not double-pay.
 
 ---
 
-## Phase 9: User Story 7 - Prepare yarn and track outside processing (Priority: P3)
+## Phase 9: User Story 7 - Prepare yarn and track outside processing (Priority: P2)
 
 **Goal**: Yarn sent to a vendor stays visible until it returns or a loss with a disposition is recorded. A beam links back to its input lots.
 
@@ -211,13 +234,13 @@
 - [ ] T062 [P] [US7] Create processing-job, preparation-job, and beam tables in `shared/src/commonMain/sqldelight/factory/ops/db/Processing.sq`. Job status is `OPEN`, `PARTIALLY_RETURNED`, `RECONCILED`, or `CANCELLED`. Loss disposition is required before `RECONCILED`.
 - [ ] T063 [US7] Implement `SendToVendor`, `ReceiveFromVendor`, `RecordProcessLoss`, and `CompletePreparation` in `shared/src/commonMain/kotlin/factory/ops/domain/processing/ProcessingService.kt` using stock movements, not a second balance column
 - [ ] T064 [US7] Implement the SQLDelight processing repository in `shared/src/commonMain/kotlin/factory/ops/data/processing/ProcessingRepository.kt`
-- [ ] T065 [US7] Build vendor send/return and beam screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/ProcessingScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/master/PreparationScreen.kt`
+- [ ] T065 [US7] Build the processing coordinator vendor screens and the preparation supervisor beam screens in `composeApp/src/commonMain/kotlin/factory/ops/ui/processing/ProcessingScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/preparation/PreparationScreen.kt`
 
 **Checkpoint**: Outside processing and warping reconcile without losing quantity.
 
 ---
 
-## Phase 10: User Story 8 - Reconcile and close the order (Priority: P3)
+## Phase 10: User Story 8 - Reconcile and close the order (Priority: P2)
 
 **Goal**: The owner sees separate ordered, woven, inspected, accepted, packed, dispatched, and yarn figures. Close is refused while they do not reconcile, unless an authorized exception with a reason is stored.
 
@@ -231,7 +254,7 @@
 
 - [ ] T067 [US8] Implement `CloseOrder` and the home summary counts in `shared/src/commonMain/kotlin/factory/ops/domain/orders/ReconciliationService.kt`. Missing reconciliation returns `RECONCILIATION_OPEN`.
 - [ ] T068 [US8] Build the owner home and close screen in `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/HomeScreen.kt` and `composeApp/src/commonMain/kotlin/factory/ops/ui/owner/CloseOrderScreen.kt`
-- [ ] T069 [US8] Build the master home of ready orders, the loom board, output to confirm, and waiting inspections in `composeApp/src/commonMain/kotlin/factory/ops/ui/master/HomeScreen.kt`
+- [ ] T069 [US8] Build the master home of ready orders, the loom board, and output to confirm in `composeApp/src/commonMain/kotlin/factory/ops/ui/master/HomeScreen.kt`. Do not add an inspection queue unless the route assigns inspection to the master.
 
 **Checkpoint**: The full loop from customer order to close is visible to the owner, and the master's day is visible on the master home.
 
@@ -265,8 +288,8 @@
 - **US4 (P2)**: After US2, because inspection is against produced cloth.
 - **US5 (P2)**: After US4, because dispatch consumes released quantity.
 - **US6 (P2)**: After US2, because pay uses confirmed output. Does not need dispatch.
-- **US7 (P3)**: After US3, because sends move stock lots.
-- **US8 (P3)**: After the stories whose figures it reconciles. The refusal path can be tested as soon as US1 and US3 exist.
+- **US7 (P2)**: After US3, because sends move stock lots.
+- **US8 (P2)**: After the stories whose figures it reconciles. The refusal path can be tested as soon as US1 and US3 exist.
 
 ### Within Each User Story
 
@@ -300,12 +323,13 @@ Task: "T029 SampleService.kt"
 
 ## Implementation Strategy
 
-### MVP First (User Stories 1 and 2)
+### MVP First (User Stories 9, 1, and 2)
 
 1. Complete Phase 1 and Phase 2.
-2. Complete US1 and stop. The owner can record an order and the sample gate holds.
-3. Complete US2 and stop. The master can run a weaving day against that order.
-4. Demo that pair before yarn bills, dispatch, or payroll.
+2. Complete US9 and stop. Requesting parties, looms, and workers can be registered by the roles in WF-00.
+3. Complete US1 and stop. The order coordinator can record an order for an active party, and the sample gate holds.
+4. Complete US2 and stop. The master can run a weaving day against that order using registered looms and workers.
+5. Demo that pair before yarn bills, dispatch, or payroll.
 
 ### Incremental Delivery
 
@@ -326,8 +350,9 @@ Task: "T029 SampleService.kt"
 
 ## Notes
 
-- Do not hard-code a wastage percent, a rate, or a rounding rule. Missing configuration returns `RULE_UNCONFIGURED`.
+- Do not hard-code a wastage percent, a rate, a currency, or a rounding rule. Missing configuration returns `RULE_UNCONFIGURED`.
 - Do not add a server, PostgreSQL, or a web client in this task list.
-- Do not add dedicated screens for storekeeper, artisan, inspector, dispatch clerk, or accountant. Permissions may exist. The owner and master shells are the interfaces.
+- Give each role the screen named in `contracts/screens.md`. Do not move that work onto the owner or master shell.
 - Posted stock, issued bills, confirmed output, and paid settlements are corrected by new rows.
+- The stock-adjustment creator and the pay calculator cannot approve their own action when a separate approver role exists.
 - Commit after each task or each story checkpoint.

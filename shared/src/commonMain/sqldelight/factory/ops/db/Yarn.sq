@@ -1,0 +1,58 @@
+CREATE TABLE yarn_receipt (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    party_id TEXT NOT NULL,
+    lot TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    ownership TEXT NOT NULL,
+    received_on TEXT NOT NULL,
+    received_by TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    yarn_type TEXT,
+    quality TEXT,
+    color TEXT,
+    yarn_count TEXT,
+    form TEXT,
+    image BLOB,
+    vehicle_number TEXT,
+    driver_name TEXT,
+    driver_phone TEXT,
+    order_id TEXT,
+    price_amount TEXT NOT NULL DEFAULT ''
+);
+
+CREATE UNIQUE INDEX yarn_receipt_idempotency ON yarn_receipt(factory_id, idempotency_key);
+
+CREATE TABLE stock_movement (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    receipt_id TEXT NOT NULL,
+    lot TEXT NOT NULL,
+    party_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    ownership TEXT NOT NULL,
+    occurred_on TEXT NOT NULL,
+    actor_id TEXT NOT NULL
+);
+
+insertYarnReceipt:
+INSERT INTO yarn_receipt(id, factory_id, party_id, lot, quantity, unit, ownership, received_on, received_by, idempotency_key, yarn_type, quality, color, yarn_count, form, image, vehicle_number, driver_name, driver_phone, order_id, price_amount)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+findYarnReceiptByKey:
+SELECT id, factory_id, party_id, lot, quantity, unit, ownership, received_on, received_by, idempotency_key, yarn_type, quality, color, yarn_count, form, image, vehicle_number, driver_name, driver_phone, order_id, price_amount
+FROM yarn_receipt
+WHERE factory_id = ? AND idempotency_key = ?;
+
+listYarnReceipts:
+SELECT id, factory_id, party_id, lot, quantity, unit, ownership, received_on, received_by, idempotency_key, yarn_type, quality, color, yarn_count, form, image, vehicle_number, driver_name, driver_phone, order_id, price_amount
+FROM yarn_receipt
+WHERE factory_id = ?
+ORDER BY received_on DESC, id;
+
+insertStockMovement:
+INSERT INTO stock_movement(id, factory_id, receipt_id, lot, party_id, kind, quantity, unit, ownership, occurred_on, actor_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

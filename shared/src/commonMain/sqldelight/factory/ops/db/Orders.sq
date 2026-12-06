@@ -1,0 +1,318 @@
+CREATE TABLE customer_order (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    party_id TEXT NOT NULL REFERENCES party(id),
+    reference TEXT NOT NULL,
+    ordered_on TEXT NOT NULL,
+    due_on TEXT NOT NULL,
+    status TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'JOB_WORK',
+    allowed_variance TEXT NOT NULL DEFAULT ''
+);
+
+CREATE UNIQUE INDEX customer_order_reference ON customer_order(factory_id, reference);
+
+CREATE TABLE order_line (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    product TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    rate_basis TEXT NOT NULL,
+    sample_required INTEGER NOT NULL,
+    spec_version TEXT NOT NULL,
+    image BLOB,
+    rate_amount TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE sample_revision (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    revision INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    feedback TEXT,
+    evidence TEXT
+);
+
+insertOrder:
+INSERT INTO customer_order(id, factory_id, party_id, reference, ordered_on, due_on, status, kind, allowed_variance)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+findOrder:
+SELECT id, factory_id, party_id, reference, ordered_on, due_on, status, kind, allowed_variance
+FROM customer_order
+WHERE id = ?;
+
+findOrderByReference:
+SELECT id, factory_id, party_id, reference, ordered_on, due_on, status, kind, allowed_variance
+FROM customer_order
+WHERE factory_id = ? AND reference = ?;
+
+listOrders:
+SELECT id, factory_id, party_id, reference, ordered_on, due_on, status, kind, allowed_variance
+FROM customer_order
+WHERE factory_id = ?
+ORDER BY ordered_on DESC, reference;
+
+updateOrderStatus:
+UPDATE customer_order
+SET status = ?
+WHERE id = ?;
+
+insertLine:
+INSERT INTO order_line(id, order_id, product, quantity, unit, rate_basis, sample_required, spec_version, image, rate_amount)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+lineForOrder:
+SELECT id, order_id, product, quantity, unit, rate_basis, sample_required, spec_version, image, rate_amount
+FROM order_line
+WHERE order_id = ?;
+
+updateLineRate:
+UPDATE order_line
+SET rate_amount = ?
+WHERE order_id = ?;
+
+insertSample:
+INSERT INTO sample_revision(id, order_id, revision, status, feedback, evidence)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateSample:
+UPDATE sample_revision
+SET status = ?, feedback = ?, evidence = ?
+WHERE id = ?;
+
+samplesForOrder:
+SELECT id, order_id, revision, status, feedback, evidence
+FROM sample_revision
+WHERE order_id = ?
+ORDER BY revision;
+
+CREATE TABLE weaving_job (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    master_user_id TEXT,
+    inspector_user_id TEXT,
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL,
+    rate_amount TEXT NOT NULL,
+    rate_basis TEXT NOT NULL
+);
+
+CREATE TABLE worker_rate (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    effective_on TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    rate_basis TEXT NOT NULL
+);
+
+CREATE TABLE output_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL UNIQUE REFERENCES customer_order(id),
+    good_qty TEXT NOT NULL,
+    rejected_qty TEXT NOT NULL,
+    rework_qty TEXT NOT NULL,
+    unit TEXT NOT NULL
+);
+
+CREATE TABLE inspection_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL UNIQUE REFERENCES customer_order(id),
+    inspected_qty TEXT NOT NULL,
+    accepted_qty TEXT NOT NULL,
+    held_qty TEXT NOT NULL,
+    rejected_qty TEXT NOT NULL,
+    rework_qty TEXT NOT NULL,
+    released_qty TEXT NOT NULL,
+    unit TEXT NOT NULL
+);
+
+CREATE TABLE daily_production (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    job_id TEXT NOT NULL REFERENCES weaving_job(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    worked_on TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    disposition TEXT NOT NULL,
+    rate_amount TEXT NOT NULL,
+    rate_basis TEXT NOT NULL,
+    recorded_by TEXT NOT NULL,
+    image BLOB,
+    weight TEXT,
+    grams_per_unit TEXT
+);
+
+CREATE TABLE order_shipment (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    quantity TEXT NOT NULL,
+    weight TEXT NOT NULL DEFAULT '',
+    dispatch_id TEXT NOT NULL DEFAULT ''
+);
+
+insertJob:
+INSERT INTO weaving_job(id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+jobById:
+SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis
+FROM weaving_job
+WHERE id = ?;
+
+jobsForOrder:
+SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis
+FROM weaving_job
+WHERE order_id = ?
+ORDER BY starts_on, id;
+
+countJobOverlap:
+SELECT COUNT(*)
+FROM weaving_job
+WHERE loom_id = ?
+  AND starts_on <= ?
+  AND ends_on >= ?;
+
+updateJob:
+UPDATE weaving_job
+SET master_user_id = ?, inspector_user_id = ?, rate_amount = ?, rate_basis = ?
+WHERE id = ?;
+
+insertRate:
+INSERT INTO worker_rate(id, factory_id, worker_id, effective_on, amount, currency, rate_basis)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+ratesForWorker:
+SELECT id, factory_id, worker_id, effective_on, amount, currency, rate_basis
+FROM worker_rate
+WHERE factory_id = ? AND worker_id = ?;
+
+insertDailyProduction:
+INSERT INTO daily_production(id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+listDailyProduction:
+SELECT id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit
+FROM daily_production
+WHERE factory_id = ?
+ORDER BY worked_on DESC, id DESC;
+
+insertOutput:
+INSERT INTO output_entry(id, order_id, good_qty, rejected_qty, rework_qty, unit)
+VALUES (?, ?, ?, ?, ?, ?);
+
+outputForOrder:
+SELECT id, order_id, good_qty, rejected_qty, rework_qty, unit
+FROM output_entry
+WHERE order_id = ?;
+
+insertInspection:
+INSERT INTO inspection_entry(id, order_id, inspected_qty, accepted_qty, held_qty, rejected_qty, rework_qty, released_qty, unit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+inspectionForOrder:
+SELECT id, order_id, inspected_qty, accepted_qty, held_qty, rejected_qty, rework_qty, released_qty, unit
+FROM inspection_entry
+WHERE order_id = ?;
+
+insertShipment:
+INSERT INTO order_shipment(id, order_id, quantity, weight, dispatch_id)
+VALUES (?, ?, ?, ?, ?);
+
+shipmentsForOrder:
+SELECT id, quantity, weight, dispatch_id FROM order_shipment WHERE order_id = ?;
+
+CREATE TABLE yarn_return (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    returned_on TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    lot TEXT NOT NULL DEFAULT '',
+    dispatch_id TEXT NOT NULL DEFAULT ''
+);
+
+insertYarnReturn:
+INSERT INTO yarn_return(id, order_id, returned_on, quantity, lot, dispatch_id)
+VALUES (?, ?, ?, ?, ?, ?);
+
+yarnReturnsForOrder:
+SELECT id, order_id, returned_on, quantity, lot, dispatch_id
+FROM yarn_return
+WHERE order_id = ?
+ORDER BY returned_on;
+
+CREATE TABLE dispatch_order (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    party_id TEXT NOT NULL REFERENCES party(id),
+    reference TEXT NOT NULL,
+    status TEXT NOT NULL,
+    receiver_name TEXT NOT NULL DEFAULT '',
+    comment TEXT NOT NULL DEFAULT '',
+    evidence BLOB
+);
+
+CREATE UNIQUE INDEX dispatch_order_reference ON dispatch_order(factory_id, reference);
+
+insertDispatch:
+INSERT INTO dispatch_order(id, factory_id, party_id, reference, status, receiver_name, comment, evidence)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateDispatch:
+UPDATE dispatch_order
+SET status = ?, receiver_name = ?, comment = ?, evidence = ?
+WHERE id = ?;
+
+listDispatches:
+SELECT id, factory_id, party_id, reference, status, receiver_name, comment, evidence
+FROM dispatch_order
+WHERE factory_id = ?;
+
+CREATE TABLE delivery_mark (
+    line_id TEXT NOT NULL PRIMARY KEY,
+    status TEXT NOT NULL,
+    comment TEXT NOT NULL DEFAULT '',
+    evidence BLOB
+);
+
+insertDeliveryMark:
+INSERT INTO delivery_mark(line_id, status, comment, evidence)
+VALUES (?, ?, ?, ?);
+
+listDeliveryMarks:
+SELECT line_id, status, comment, evidence
+FROM delivery_mark;
+
+CREATE TABLE order_invoice (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    order_id TEXT NOT NULL,
+    yarn_total TEXT NOT NULL,
+    yarn_unit TEXT NOT NULL,
+    delivered_total TEXT NOT NULL,
+    delivered_unit TEXT NOT NULL,
+    allowance_percent TEXT NOT NULL,
+    variance TEXT NOT NULL,
+    issued_on TEXT NOT NULL,
+    issued_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX order_invoice_order ON order_invoice(order_id);
+
+insertOrderInvoice:
+INSERT INTO order_invoice(id, factory_id, order_id, yarn_total, yarn_unit, delivered_total, delivered_unit, allowance_percent, variance, issued_on, issued_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+findOrderInvoice:
+SELECT id, factory_id, order_id, yarn_total, yarn_unit, delivered_total, delivered_unit, allowance_percent, variance, issued_on, issued_by
+FROM order_invoice
+WHERE order_id = ?;

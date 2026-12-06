@@ -1,0 +1,6 @@
+ALTER TABLE yarn_receipt ADD COLUMN yarn_type TEXT;
+ALTER TABLE yarn_receipt ADD COLUMN quality TEXT;
+ALTER TABLE yarn_receipt ADD COLUMN color TEXT;
+ALTER TABLE yarn_receipt ADD COLUMN yarn_count TEXT;
+ALTER TABLE yarn_receipt ADD COLUMN form TEXT;
+ALTER TABLE yarn_receipt ADD COLUMN image BLOB;

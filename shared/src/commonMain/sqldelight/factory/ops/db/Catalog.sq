@@ -1,0 +1,44 @@
+CREATE TABLE party (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    kind TEXT NOT NULL CHECK (kind IN ('CUSTOMER', 'SUPPLIER', 'WORKER')),
+    name TEXT NOT NULL,
+    phone TEXT,
+    address TEXT,
+    city TEXT,
+    region TEXT,
+    postal_code TEXT,
+    gstin TEXT,
+    contact_name TEXT,
+    email TEXT,
+    status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX party_name ON party(factory_id, kind, name);
+
+insertParty:
+INSERT INTO party(id, factory_id, kind, name, phone, address, city, region, postal_code, gstin, contact_name, email, status, created_at, created_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+findParty:
+SELECT id, factory_id, kind, name, phone, address, city, region, postal_code, gstin, contact_name, email, status
+FROM party
+WHERE id = ?;
+
+findPartyByName:
+SELECT id, factory_id, kind, name, phone, address, city, region, postal_code, gstin, contact_name, email, status
+FROM party
+WHERE factory_id = ? AND kind = ? AND name = ?;
+
+listPartiesByKind:
+SELECT id, factory_id, kind, name, phone, address, city, region, postal_code, gstin, contact_name, email, status
+FROM party
+WHERE factory_id = ? AND kind = ?
+ORDER BY name;
+
+updatePartyStatus:
+UPDATE party
+SET status = ?
+WHERE id = ?;

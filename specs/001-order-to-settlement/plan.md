@@ -8,7 +8,7 @@
 
 ## Summary
 
-The factory owner records a customer purchase order and follows it through yarn, weaving, inspection, dispatch, and worker pay. The master plans looms and confirms daily output. The first release is one Kotlin Multiplatform app for Android and iOS, with Compose Multiplatform screens and an on-device SQLDelight database. Domain use cases enforce factory scope, decimal quantities, idempotent posting, and append-only corrections. PostgreSQL and a web client stay behind the repository boundary for a later release.
+Each role in `docs/fsd.md` performs its own step of the order-to-settlement loop. Owner and weaving master are the first shells; procurement, stores, processing, preparation, inspection, finishing, dispatch, and accounts keep their own screens. The pilot is one Kotlin Multiplatform app for Android and iOS, with Compose Multiplatform screens styled by `docs/interface-design.md`, and an on-device SQLDelight database. Domain use cases enforce factory scope, segregation of duties, decimal quantities, idempotent posting, and append-only corrections. PostgreSQL and a web client stay behind the repository boundary for a later release.
 
 ## Technical Context
 
@@ -28,7 +28,7 @@ The factory owner records a customer purchase order and follows it through yarn,
 
 **Constraints**: No network required. No float for money or quantity. No hard-coded rates or wastage. Posted rows are append-only. Factory scope on every command. English strings in resources.
 
-**Scale/Scope**: One pilot factory on one device. Two primary shells (owner, master). On the order of 20 phone screens. Other roles exist as permissions only. No sync between two phones in this release.
+**Scale/Scope**: One pilot factory on one device. Owner and master shells first, then the other role shells in `docs/interface-design.md`. About 20 phone screens. WF-00 registers requesting parties, looms, and workers before orders and weaving jobs. No phone-to-phone sync in this release. Offline capture remains undecided. Currency is configuration, not a hard-coded code.
 
 ## Constitution Check
 
@@ -38,7 +38,7 @@ The factory owner records a customer purchase order and follows it through yarn,
 | --- | --- | --- |
 | I. Trace the order | Stories run from customer order to close | Pass |
 | II. Posted records are append-only | Movements, bills, output, and pay insert corrections; idempotency keys on receipt, dispatch, and payment | Pass |
-| III. Factory-scoped authority | `actor_id` and `factory_id` on every command; owner and master shells differ | Pass |
+| III. Factory-scoped authority | `actor_id` and `factory_id` on every command; each role keeps its own commands and shell | Pass |
 | IV. No invented commercial rules | Missing rate, conversion, or rounding returns `RULE_UNCONFIGURED` | Pass |
 | V. One shared mobile product | Compose Multiplatform, Android and iOS hosts, no web app in this release | Pass |
 | VI. Tested vertical slices | Shared tests per story, including rejected transitions | Pass |

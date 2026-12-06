@@ -1,0 +1,28 @@
+CREATE TABLE yarn_receipt (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    party_id TEXT NOT NULL,
+    lot TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    ownership TEXT NOT NULL,
+    received_on TEXT NOT NULL,
+    received_by TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX yarn_receipt_idempotency ON yarn_receipt(factory_id, idempotency_key);
+
+CREATE TABLE stock_movement (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    receipt_id TEXT NOT NULL,
+    lot TEXT NOT NULL,
+    party_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    ownership TEXT NOT NULL,
+    occurred_on TEXT NOT NULL,
+    actor_id TEXT NOT NULL
+);

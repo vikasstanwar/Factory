@@ -1,0 +1,3 @@
+ALTER TABLE worker_payment ADD COLUMN idempotency_key TEXT;
+
+CREATE UNIQUE INDEX worker_payment_idempotency ON worker_payment(factory_id, idempotency_key);

@@ -1,0 +1,7 @@
+CREATE TABLE yarn_return (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    returned_on TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    lot TEXT NOT NULL DEFAULT ''
+);

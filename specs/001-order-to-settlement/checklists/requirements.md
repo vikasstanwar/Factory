@@ -31,5 +31,6 @@
 
 ## Notes
 
-- Validation pass 1 (2026-12-02): all items pass. Stories stay in business language. Kotlin Multiplatform, SQLDelight, and Compose are recorded in the constitution and the implementation plan, not in this spec.
-- Three product choices were assumed rather than left open: customer PO and yarn PO are both in scope; owner covers buying, dispatch, and payroll in the first screens; the first release is a single device with no sync between phones. See Assumptions.
+- Validation pass 1 (2026-12-02): stories stay in business language. Kotlin Multiplatform, SQLDelight, and Compose are recorded in the constitution and the implementation plan, not in this spec.
+- Validation pass 2 (2026-12-03): aligned with `docs/prd.md` and `docs/fsd.md`. Each role keeps its own work. Owner and master are the first shells, not substitutes. Currency is not defaulted. One device is a pilot constraint. Offline sync stays undecided.
+- Validation pass 3 (2026-12-03): WF-00 is in the FSD, the technical design, and User Story 9. Requesting parties, looms, and workers have owners. A weaving job is not a fourth register. No screen was added for this pass.

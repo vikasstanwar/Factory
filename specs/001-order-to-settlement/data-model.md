@@ -25,7 +25,11 @@ Posted stock movements, issued bills, approved production entries, and paid sett
 
 ### Party (Customer, Supplier, Worker)
 
-Shared party fields: `id`, `factory_id`, `kind` (`CUSTOMER`, `SUPPLIER`, `WORKER`), `name` required, `status` (`ACTIVE` or `INACTIVE`), `phone` nullable. Worker phone and pay details are readable only by users with payroll or assignment permission.
+Shared party fields: `id`, `factory_id`, `kind` (`CUSTOMER`, `SUPPLIER`, `WORKER`), `name` required, `status` (`ACTIVE` or `INACTIVE`), and nullable `phone`, `address`, `city`, `region`, `postal_code`, `gstin`, `contact_name`, and `email`. A requesting party uses the contact, address, and GST fields. A worker uses phone and address and does not store a GST number. Trimmed `name` is unique for (`factory_id`, `kind`). Rows are not deleted.
+
+A `CUSTOMER` is a requesting party: the party who places a manufacturing order. The factory admin or the owner registers it. A new order accepts only `ACTIVE`.
+
+A `WORKER` is a person who can be assigned to a loom. The factory admin or the owner registers it. The record has no rate and no sign-in. Phone is readable by payroll and by the master who assigns the worker. An `INACTIVE` worker cannot be newly assigned.
 
 ### Product, SpecificationVersion, OperationRoute
 
@@ -103,6 +107,8 @@ Shared party fields: `id`, `factory_id`, `kind` (`CUSTOMER`, `SUPPLIER`, `WORKER
 ### Machine
 
 - `id`, `factory_id`, `code` unique in the factory, `loom_type`, `status` (`AVAILABLE`, `DOWN`, `RETIRED`).
+- One row is one machine. `code` is the number on the machine. The loom count is the number of rows not `RETIRED`.
+- The factory admin or the owner registers the row. New rows start `AVAILABLE`. `RETIRED` is refused while an allocation on that machine is still open. Only `AVAILABLE` accepts a new allocation.
 
 ### MachineAllocation, WorkerAssignment
 

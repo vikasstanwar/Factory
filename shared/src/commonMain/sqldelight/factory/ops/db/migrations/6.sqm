@@ -1,0 +1,48 @@
+CREATE TABLE weaving_job (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    order_id TEXT NOT NULL UNIQUE REFERENCES customer_order(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    master_user_id TEXT,
+    inspector_user_id TEXT,
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL
+);
+
+CREATE TABLE worker_rate (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    effective_on TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    rate_basis TEXT NOT NULL
+);
+
+CREATE TABLE output_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL UNIQUE REFERENCES customer_order(id),
+    good_qty TEXT NOT NULL,
+    rejected_qty TEXT NOT NULL,
+    rework_qty TEXT NOT NULL,
+    unit TEXT NOT NULL
+);
+
+CREATE TABLE inspection_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL UNIQUE REFERENCES customer_order(id),
+    inspected_qty TEXT NOT NULL,
+    accepted_qty TEXT NOT NULL,
+    held_qty TEXT NOT NULL,
+    rejected_qty TEXT NOT NULL,
+    rework_qty TEXT NOT NULL,
+    released_qty TEXT NOT NULL,
+    unit TEXT NOT NULL
+);
+
+CREATE TABLE order_shipment (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    quantity TEXT NOT NULL
+);

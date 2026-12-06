@@ -1,0 +1,21 @@
+CREATE TABLE weaving_job_next (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    master_user_id TEXT,
+    inspector_user_id TEXT,
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL,
+    rate_amount TEXT NOT NULL,
+    rate_basis TEXT NOT NULL
+);
+
+INSERT INTO weaving_job_next(id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis)
+SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, '', ''
+FROM weaving_job;
+
+DROP TABLE weaving_job;
+
+ALTER TABLE weaving_job_next RENAME TO weaving_job;

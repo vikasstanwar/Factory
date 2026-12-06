@@ -1,0 +1,86 @@
+# Loom types offered when a machine is registered.
+categories:
+  - name: "Handlooms (Manual & Craft Weaving)"
+    groups:
+      - name: "Frame & Tension Looms"
+        types:
+          - name: "Frame Looms"
+            description: "Simple wooden or metal frames for tapestry and wall art."
+          - name: "Tapestry Looms"
+            description: "Upright frames with high tension for dense pictorial weaving."
+          - name: "Backstrap Looms"
+            description: "Portable looms anchored to a fixed point on one end and the weaver's body on the other."
+      - name: "Narrow-Band Looms"
+        types:
+          - name: "Inkle Looms"
+            description: "Tabletop frames with pegs for weaving belts, straps, and trims."
+          - name: "Tablet (Card) Looms"
+            description: "Uses rotated square cards to create durable, patterned bands."
+      - name: "Shaft & Heddle Looms"
+        types:
+          - name: "Rigid-Heddle Looms"
+            description: "Uses a single slotted reed to create two sheds for plain weave and textured pickups."
+          - name: "Table Looms"
+            description: "Compact 4- to 16-shaft looms operated using hand levers."
+          - name: "Floor Looms"
+            description: "Full-sized looms operated by foot treadles, available in Jack, Counterbalance, and Countermarch mechanisms."
+      - name: "Traditional Production Handlooms"
+        types:
+          - name: "Pit Looms"
+            description: "Built over a floor pit so the weaver sits at ground level while operating treadles below."
+          - name: "Throw-Shuttle Looms"
+            description: "Traditional looms where the shuttle is passed across the warp by hand."
+          - name: "Fly-Shuttle Looms"
+            description: "Uses cords and pickers to propel the shuttle quickly across wider warps."
+  - name: "Shuttle Power Looms (Mechanized)"
+    groups:
+      - name: "Standard Shuttle Looms"
+        types:
+          - name: "Conventional (Non-Automatic) Power Looms"
+            description: "Motor-driven looms where the weaver manually stops the machine to replace empty weft bobbins."
+      - name: "Automatic Shuttle Looms"
+        types:
+          - name: "Automatic Pirn-Changing Looms"
+            description: "Automatically ejects empty pirns (bobbins) from the shuttle and inserts full ones without stopping."
+          - name: "Automatic Shuttle-Changing Looms"
+            description: "Swaps the entire shuttle automatically when the weft yarn runs out."
+      - name: "Multi-Box Shuttle Looms"
+        types:
+          - name: "Drop-Box Looms"
+            description: "Features multiple shuttle boxes on one or both sides to weave multi-colored weft stripes or checks."
+  - name: "Shuttleless Power Looms (Modern Industrial)"
+    groups:
+      - name: "Rapier Looms"
+        types:
+          - name: "Rigid Rapier Looms"
+            description: "Uses solid metal rods to carry weft yarn from one side (single rapier) or meet in the center (double rapier)."
+          - name: "Flexible Rapier Looms"
+            description: "Uses bendable composite tapes that coil up on the sides, saving factory floor space."
+      - name: "Fluid-Jet Looms"
+        types:
+          - name: "Air-Jet Looms"
+            description: "Propels weft yarn across the shed using high-pressure compressed air bursts; ideal for cotton, blends, and high-speed bulk fabrics."
+          - name: "Water-Jet Looms"
+            description: "Uses a fine stream of pressurized water to carry hydrophobic synthetic filament yarns like polyester and nylon."
+      - name: "Projectile Looms"
+        types:
+          - name: "Torsion-Bar (Sulzer-Type) Looms"
+            description: "Uses small, bullet-like metal grippers propelled by a torsion bar to carry weft across wide fabrics (e.g., denim, canvas, technical textiles)."
+      - name: "Multiphase Looms"
+        types:
+          - name: "Wave-Shed & Parallel-Shed Looms"
+            description: "Forms multiple sheds simultaneously across the warp to insert several weft threads at once for ultra-high output."
+  - name: "Pattern & Shedding Mechanisms (Cross-Category Subtypes)"
+    groups:
+      - name: "Shedding Systems"
+        types:
+          - name: "Tappet / Cam Looms"
+            description: "Uses rotating cams to control 2 to 10 shafts for basic weaves like plain, twill, and satin."
+          - name: "Dobby Looms"
+            description: "Uses a mechanical chain or electronic controller to lift up to 24-32 shafts for complex geometric patterns."
+          - name: "Jacquard Looms"
+            description: "Controls every single warp thread individually (mechanically or electronically) to weave intricate florals, portraits, and brocades."
+      - name: "Tubular Weaving"
+        types:
+          - name: "Circular Looms"
+            description: "Weaves tubular seamless fabric continuously, widely used for woven polypropylene sacks, hoses, and industrial bags."

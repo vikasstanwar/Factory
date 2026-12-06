@@ -1,0 +1,15 @@
+CREATE TABLE order_invoice (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL,
+    order_id TEXT NOT NULL,
+    yarn_total TEXT NOT NULL,
+    yarn_unit TEXT NOT NULL,
+    delivered_total TEXT NOT NULL,
+    delivered_unit TEXT NOT NULL,
+    allowance_percent TEXT NOT NULL,
+    variance TEXT NOT NULL,
+    issued_on TEXT NOT NULL,
+    issued_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX order_invoice_order ON order_invoice(order_id);

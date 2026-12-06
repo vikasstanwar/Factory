@@ -1,0 +1,17 @@
+CREATE TABLE audit_event (
+    id TEXT NOT NULL PRIMARY KEY,
+    entity TEXT NOT NULL,
+    action TEXT NOT NULL,
+    before_text TEXT,
+    after_text TEXT,
+    reason TEXT,
+    actor_id TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+
+insertAudit:
+INSERT INTO audit_event(id, entity, action, before_text, after_text, reason, actor_id, at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+countAudit:
+SELECT COUNT(*) FROM audit_event;

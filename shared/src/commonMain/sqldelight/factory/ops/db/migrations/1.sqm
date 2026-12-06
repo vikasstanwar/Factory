@@ -1,0 +1,41 @@
+CREATE TABLE party (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    kind TEXT NOT NULL CHECK (kind IN ('CUSTOMER', 'SUPPLIER', 'WORKER')),
+    name TEXT NOT NULL,
+    phone TEXT,
+    status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'INACTIVE')),
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX party_name ON party(factory_id, kind, name);
+
+CREATE TABLE loom (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    code TEXT NOT NULL,
+    loom_type TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('AVAILABLE', 'DOWN', 'RETIRED')),
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX loom_code ON loom(factory_id, code);
+
+CREATE TABLE loom_allocation (
+    id TEXT NOT NULL PRIMARY KEY,
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    ends_at TEXT
+);
+
+CREATE TABLE audit_event (
+    id TEXT NOT NULL PRIMARY KEY,
+    entity TEXT NOT NULL,
+    action TEXT NOT NULL,
+    before_text TEXT,
+    after_text TEXT,
+    reason TEXT,
+    actor_id TEXT NOT NULL,
+    at TEXT NOT NULL
+);

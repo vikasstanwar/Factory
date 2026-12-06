@@ -1,0 +1,47 @@
+ALTER TABLE order_shipment ADD COLUMN dispatch_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE yarn_return ADD COLUMN dispatch_id TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE dispatch_order (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    party_id TEXT NOT NULL REFERENCES party(id),
+    reference TEXT NOT NULL,
+    status TEXT NOT NULL,
+    receiver_name TEXT NOT NULL DEFAULT '',
+    comment TEXT NOT NULL DEFAULT '',
+    evidence BLOB
+);
+
+INSERT INTO dispatch_order(id, factory_id, party_id, reference, status, receiver_name, comment, evidence)
+SELECT
+    s.id,
+    o.factory_id,
+    o.party_id,
+    'D-' || (SELECT COUNT(*) FROM order_shipment earlier WHERE earlier.rowid <= s.rowid),
+    CASE WHEN m.status = 'COMPLETED' THEN 'DONE' ELSE 'IN_PROCESS' END,
+    '',
+    COALESCE(m.comment, ''),
+    m.evidence
+FROM order_shipment s
+JOIN customer_order o ON o.id = s.order_id
+LEFT JOIN delivery_mark m ON m.line_id = s.id;
+
+UPDATE order_shipment SET dispatch_id = id;
+
+INSERT INTO dispatch_order(id, factory_id, party_id, reference, status, receiver_name, comment, evidence)
+SELECT
+    y.id,
+    o.factory_id,
+    o.party_id,
+    'D-' || ((SELECT COUNT(*) FROM order_shipment) + (SELECT COUNT(*) FROM yarn_return earlier WHERE earlier.rowid <= y.rowid)),
+    CASE WHEN m.status = 'COMPLETED' THEN 'DONE' ELSE 'IN_PROCESS' END,
+    '',
+    COALESCE(m.comment, ''),
+    m.evidence
+FROM yarn_return y
+JOIN customer_order o ON o.id = y.order_id
+LEFT JOIN delivery_mark m ON m.line_id = y.id;
+
+UPDATE yarn_return SET dispatch_id = id;
+
+CREATE UNIQUE INDEX dispatch_order_reference ON dispatch_order(factory_id, reference);

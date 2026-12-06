@@ -1,0 +1,2 @@
+ALTER TABLE customer_order ADD COLUMN kind TEXT NOT NULL DEFAULT 'JOB_WORK';
+ALTER TABLE yarn_receipt ADD COLUMN price_amount TEXT NOT NULL DEFAULT '';

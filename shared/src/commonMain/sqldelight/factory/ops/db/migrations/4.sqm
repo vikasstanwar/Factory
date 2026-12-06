@@ -1,0 +1,9 @@
+CREATE TABLE worker_payment (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    paid_on TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL
+);

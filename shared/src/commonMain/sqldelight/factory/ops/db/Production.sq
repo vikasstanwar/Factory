@@ -1,0 +1,108 @@
+CREATE TABLE loom (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    code TEXT NOT NULL,
+    loom_type TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('AVAILABLE', 'DOWN', 'RETIRED')),
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX loom_code ON loom(factory_id, code);
+
+CREATE TABLE loom_allocation (
+    id TEXT NOT NULL PRIMARY KEY,
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    ends_at TEXT
+);
+
+insertLoom:
+INSERT INTO loom(id, factory_id, code, loom_type, status, created_at, created_by)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+findLoom:
+SELECT id, factory_id, code, loom_type, status
+FROM loom
+WHERE id = ?;
+
+findLoomByCode:
+SELECT id, factory_id, code, loom_type, status
+FROM loom
+WHERE factory_id = ? AND code = ?;
+
+listLooms:
+SELECT id, factory_id, code, loom_type, status
+FROM loom
+WHERE factory_id = ?
+ORDER BY code;
+
+updateLoomStatus:
+UPDATE loom
+SET status = ?
+WHERE id = ?;
+
+insertAllocation:
+INSERT INTO loom_allocation(id, loom_id, ends_at)
+VALUES (?, ?, ?);
+
+countOpenAllocations:
+SELECT COUNT(*)
+FROM loom_allocation
+WHERE loom_id = ? AND (ends_at IS NULL OR ends_at > ?);
+
+CREATE TABLE worker_loom_assignment (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    starts_on TEXT NOT NULL,
+    ends_on TEXT NOT NULL
+);
+
+insertWorkerLoom:
+INSERT INTO worker_loom_assignment(id, factory_id, worker_id, loom_id, starts_on, ends_on)
+VALUES (?, ?, ?, ?, ?, ?);
+
+listWorkerLooms:
+SELECT id, factory_id, worker_id, loom_id, starts_on, ends_on
+FROM worker_loom_assignment
+WHERE factory_id = ?
+ORDER BY starts_on, id;
+
+countLoomOverlap:
+SELECT COUNT(*)
+FROM worker_loom_assignment
+WHERE loom_id = ? AND starts_on <= ? AND ends_on >= ?;
+
+countOpenWorkerLooms:
+SELECT COUNT(*)
+FROM worker_loom_assignment
+WHERE loom_id = ? AND ends_on >= ?;
+
+CREATE TABLE worker_payment (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    paid_on TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    idempotency_key TEXT
+);
+
+CREATE UNIQUE INDEX worker_payment_idempotency ON worker_payment(factory_id, idempotency_key);
+
+insertWorkerPayment:
+INSERT INTO worker_payment(id, factory_id, worker_id, paid_on, reference, amount, currency, idempotency_key)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+findWorkerPayment:
+SELECT id, factory_id, worker_id, paid_on, reference, amount, currency, idempotency_key
+FROM worker_payment
+WHERE factory_id = ? AND idempotency_key = ?;
+
+listWorkerPayments:
+SELECT id, factory_id, worker_id, paid_on, reference, amount, currency, idempotency_key
+FROM worker_payment
+WHERE factory_id = ?
+ORDER BY paid_on DESC, id;

@@ -1,0 +1,16 @@
+CREATE TABLE daily_production (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    job_id TEXT NOT NULL REFERENCES weaving_job(id),
+    worker_id TEXT NOT NULL REFERENCES party(id),
+    loom_id TEXT NOT NULL REFERENCES loom(id),
+    worked_on TEXT NOT NULL,
+    good_qty TEXT NOT NULL,
+    rejected_qty TEXT NOT NULL,
+    rework_qty TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    rate_amount TEXT NOT NULL,
+    rate_basis TEXT NOT NULL,
+    recorded_by TEXT NOT NULL
+);

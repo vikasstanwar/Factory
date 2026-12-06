@@ -1,6 +1,7 @@
 <!--
 Sync Impact Report
-- Version change: template → 1.0.0
+- Version change: 1.0.0 → 1.0.1 (2026-12-03). Principle III no longer
+  assigns other roles' work to the owner or the master.
 - Modified principles: initial ratification (no prior titles)
 - Added sections: Core Principles I–VII, Product and technology constraints, Delivery workflow, Governance
 - Removed sections: none (placeholders replaced)
@@ -41,11 +42,11 @@ reads and writes MUST fail. Stock-adjustment creator and approver MUST be
 different people when both roles exist. The person who calculates a payout and
 the person who approves it MUST be separable. A worker MUST NOT authorize their
 own disputed output. Every override records reason, actor, and timestamp.
-The first interfaces are Owner / Director and Master / Executive. Other roles
-from the responsibility matrix exist as permissions. They MUST NOT receive a
-dedicated interface until a later slice says so. Until then, the owner covers
-procurement, stores, dispatch, billing, and payroll duties, and the master
-covers loom planning, daily output confirmation, and inspection entry.
+The first shells to build are Owner / Director and Weaving master / Executive.
+Every other role in `docs/prd.md` keeps its own permissions and screens. The
+owner MUST NOT absorb procurement, stores, dispatch, billing, or payroll. The
+master MUST NOT absorb inspection unless the product route assigns that step.
+Screens follow `docs/interface-design.md`.
 
 ### IV. No invented commercial rules
 
@@ -132,4 +133,4 @@ MUST check factory scope, append-only posted records, decimal money and
 quantity, and the absence of hard-coded commercial rates. Complexity beyond the
 shared module plus Compose client MUST be justified in the feature plan.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-02 | **Last Amended**: 2026-12-02
+**Version**: 1.0.1 | **Ratified**: 2026-12-02 | **Last Amended**: 2026-12-03

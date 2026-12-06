@@ -1,0 +1,31 @@
+CREATE TABLE customer_order (
+    id TEXT NOT NULL PRIMARY KEY,
+    factory_id TEXT NOT NULL REFERENCES factory(id),
+    party_id TEXT NOT NULL REFERENCES party(id),
+    reference TEXT NOT NULL,
+    ordered_on TEXT NOT NULL,
+    due_on TEXT NOT NULL,
+    status TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX customer_order_reference ON customer_order(factory_id, reference);
+
+CREATE TABLE order_line (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    product TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    rate_basis TEXT NOT NULL,
+    sample_required INTEGER NOT NULL,
+    spec_version TEXT NOT NULL
+);
+
+CREATE TABLE sample_revision (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    revision INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    feedback TEXT,
+    evidence TEXT
+);
