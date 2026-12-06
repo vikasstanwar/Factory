@@ -16,6 +16,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)
+            implementation(libs.postgres.jdbc)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
@@ -29,8 +30,28 @@ kotlin {
 android {
     namespace = "factory.ops.shared"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    buildFeatures {
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()
+        val env = rootProject.file(".env").takeIf { it.exists() }?.readLines().orEmpty()
+            .mapNotNull { line ->
+                val trimmed = line.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#") || !trimmed.contains("=")) null
+                else trimmed.substringBefore("=") to trimmed.substringAfter("=")
+            }
+            .toMap()
+        fun required(key: String) = env[key] ?: error("$key is missing from .env")
+        fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        val jdbcUrl = "jdbc:postgresql://${required("FACTORY_DB_HOST")}:${required("FACTORY_DB_PORT")}/${required("FACTORY_DB_NAME")}?sslmode=${required("FACTORY_DB_SSLMODE")}"
+        buildConfigField("String", "FACTORY_DB_URL", quoted(jdbcUrl))
+        buildConfigField("String", "FACTORY_DB_USER", quoted(required("FACTORY_DB_USER")))
+        buildConfigField("String", "FACTORY_DB_PASSWORD", quoted(required("FACTORY_DB_PASSWORD")))
     }
 }
 

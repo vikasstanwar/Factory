@@ -12,6 +12,16 @@ CREATE TABLE customer_order (
 
 CREATE UNIQUE INDEX customer_order_reference ON customer_order(factory_id, reference);
 
+CREATE TABLE order_hold (
+    id TEXT NOT NULL PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES customer_order(id),
+    reason TEXT NOT NULL,
+    comment TEXT NOT NULL,
+    previous_status TEXT NOT NULL,
+    held_by TEXT NOT NULL,
+    held_on TEXT NOT NULL
+);
+
 CREATE TABLE order_line (
     id TEXT NOT NULL PRIMARY KEY,
     order_id TEXT NOT NULL REFERENCES customer_order(id),
@@ -58,6 +68,23 @@ updateOrderStatus:
 UPDATE customer_order
 SET status = ?
 WHERE id = ?;
+
+insertOrderHold:
+INSERT INTO order_hold(id, order_id, reason, comment, previous_status, held_by, held_on)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+holdsForOrder:
+SELECT id, order_id, reason, comment, previous_status, held_by, held_on
+FROM order_hold
+WHERE order_id = ?
+ORDER BY held_on DESC;
+
+holdReasons:
+SELECT DISTINCT order_hold.reason
+FROM order_hold
+JOIN customer_order ON customer_order.id = order_hold.order_id
+WHERE customer_order.factory_id = ?
+ORDER BY order_hold.reason;
 
 insertLine:
 INSERT INTO order_line(id, order_id, product, quantity, unit, rate_basis, sample_required, spec_version, image, rate_amount)

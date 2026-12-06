@@ -1,5 +1,6 @@
 package factory.ops.ui.yarn
 
+import factory.ops.ui.components.raisedCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -14,15 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +49,7 @@ import factory.ops.domain.production.LoomService
 import factory.ops.domain.yarn.YarnReceipt
 import factory.ops.domain.yarn.YarnService
 import factory.ops.ui.components.LabeledField
-import factory.ops.ui.components.RegisterAction
+import factory.ops.ui.components.ActionButton
 import factory.ops.ui.components.SearchField
 import factory.ops.ui.components.SectionCard
 import factory.ops.ui.production.AttachedImage
@@ -69,6 +75,7 @@ fun YarnScreen(
     looms: LoomService,
     actor: Actor,
     modifier: Modifier = Modifier,
+    onForm: (Boolean) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     var partyId by remember { mutableStateOf("") }
@@ -87,6 +94,7 @@ fun YarnScreen(
     var driverPhone by remember { mutableStateOf("") }
     var key by remember { mutableStateOf(Uuid.random().toString()) }
     var receiving by remember { mutableStateOf(false) }
+    SideEffect { onForm(receiving) }
     var openEntry by remember { mutableStateOf<String?>(null) }
     var expandedOrder by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -100,9 +108,11 @@ fun YarnScreen(
             else -> receiving = false
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var actionBarPx by remember { mutableIntStateOf(0) }
+    val actionBar = with(LocalDensity.current) { actionBarPx.toDp() }
+    Box(modifier) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().pageScroll().padding(bottom = actionBar),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!receiving) {
@@ -149,9 +159,7 @@ fun YarnScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceWhite)
-                                .border(1.dp, Line, RoundedCornerShape(8.dp)),
+                                .raisedCard(),
                         ) {
                             Text(
                                 partyName,
@@ -281,14 +289,18 @@ fun YarnScreen(
             }
             if (receiving && error != null) Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
         }
+        Box(
+            Modifier.align(Alignment.BottomEnd).onGloballyPositioned { actionBarPx = it.size.height },
+        ) {
         if (openEntry == null) {
             if (!receiving) {
-                RegisterAction(stringResource(Res.string.action_receive_yarn), enabled = true) {
+                ActionButton(stringResource(Res.string.action_receive_yarn), Action) {
                     receiving = true
                     error = null
                 }
-            } else RegisterAction(
+            } else ActionButton(
             stringResource(Res.string.action_receive),
+            Action,
             enabled = partyId.isNotBlank() && orderId.isNotBlank() && lot.isNotBlank() && quantity.isNotBlank() && yarnPrice.isNotBlank(),
         ) {
             when (val result = yarn.receive(actor, partyId, orderId, lot, quantity, key, yarnType, quality, color, count, form, image, vehicle, driver, driverPhone, yarnPrice)) {
@@ -312,6 +324,7 @@ fun YarnScreen(
                 }
                 is Outcome.Refused -> error = result.reason
             }
+        }
         }
         }
     }
@@ -398,7 +411,7 @@ private fun YarnEntryRow(entry: String, date: String, amount: String, thread: St
 @Composable
 private fun YarnFieldTable(rows: List<Pair<String, String>>) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(SurfaceWhite).border(1.dp, Line, RoundedCornerShape(8.dp)),
+        Modifier.fillMaxWidth().raisedCard(),
     ) {
         rows.forEachIndexed { index, (label, value) ->
             if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))

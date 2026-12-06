@@ -80,6 +80,28 @@ class OrderFlowTest {
     }
 
     @Test
+    fun holdRecordsTheReasonAndStopsTheOrder() {
+        val mehta = (parties.registerRequestingParty(admin, "Mehta") as Outcome.Saved).value
+        val created = orders.create(
+            owner,
+            mehta.id,
+            OrderDraft("PO-H", "2026-12-01", "2026-12-20", "Shirting", "10", "m", "per metre", false, "v1", allowedVariance = "8"),
+        ) as Outcome.Saved
+        assertEquals(OrderMessages.HOLD_REASON_REQUIRED, (orders.hold(owner, created.value.id, " ", "Waiting") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.HOLD_COMMENT_REQUIRED, (orders.hold(owner, created.value.id, "Waiting for yarn", " ") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(master, created.value.id, "Waiting for yarn", "No cones") as Outcome.Refused).reason)
+        val held = orders.hold(owner, created.value.id, "Waiting for yarn", "No cones") as Outcome.Saved
+        assertEquals("ON_HOLD", held.value.status)
+        assertEquals("ON_HOLD", orders.stage(held.value, emptyList()))
+        val note = orders.holdFor(owner, created.value.id)
+        assertEquals("Waiting for yarn", note?.reason)
+        assertEquals("No cones", note?.comment)
+        assertEquals("OPEN", note?.previousStatus)
+        assertEquals(listOf("Waiting for yarn"), orders.holdReasons(owner))
+        assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(owner, created.value.id, "Yarn problem", "Still waiting") as Outcome.Refused).reason)
+    }
+
+    @Test
     fun repeatProductCanBeReadyWithoutASample() {
         val mehta = (parties.registerRequestingParty(admin, "Mehta") as Outcome.Saved).value
         val created = orders.create(
@@ -752,6 +774,14 @@ private class MemoryOrders : OrderStore {
     private val invoices = mutableListOf<factory.ops.domain.orders.OrderInvoice>()
     override fun findInvoice(orderId: String) = invoices.firstOrNull { it.orderId == orderId }
     override fun insertInvoice(invoice: factory.ops.domain.orders.OrderInvoice) { invoices += invoice }
+    private val holds = mutableListOf<factory.ops.domain.orders.OrderHold>()
+    override fun insertHold(hold: factory.ops.domain.orders.OrderHold) { holds += hold }
+    override fun holdsFor(orderId: String) = holds.filter { it.orderId == orderId }.sortedByDescending { it.heldOn }
+    override fun holdReasons(factoryId: String) =
+        holds.filter { hold -> orders.any { it.id == hold.orderId && it.factoryId == factoryId } }
+            .map { it.reason }
+            .distinct()
+            .sorted()
 }
 
 private class OrderFloor : FloorStore {

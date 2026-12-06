@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -16,23 +17,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +54,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import factory.ops.ui.theme.Action
+import factory.ops.ui.theme.Blue
 import factory.ops.ui.theme.Chip
 import factory.ops.ui.theme.FactoryType
 import factory.ops.ui.theme.Hold
@@ -53,6 +68,26 @@ import factory.ops.ui.theme.SurfaceWhite
 
 enum class StatusTone { Good, Hold, Bad, Muted }
 
+enum class BlueBand { Split, ThroughMenu }
+
+class PageScroll(val state: ScrollState, val band: Dp)
+
+val LocalPageScroll = compositionLocalOf<PageScroll?> { null }
+
+@Composable
+fun Modifier.pageScroll(): Modifier {
+    val shared = LocalPageScroll.current
+    val state = shared?.state ?: rememberScrollState()
+    val band = shared?.band ?: 0.dp
+    return if (band > 0.dp) verticalScroll(state).padding(bottom = band) else verticalScroll(state)
+}
+
+fun Modifier.raisedCard(border: Color = Line): Modifier =
+    shadow(elevation = 8.dp, shape = RoundedCornerShape(8.dp))
+        .clip(RoundedCornerShape(8.dp))
+        .background(SurfaceWhite)
+        .border(1.dp, border, RoundedCornerShape(8.dp))
+
 @Composable
 fun FactoryScaffold(
     tabs: List<Pair<String, ImageVector>>,
@@ -62,43 +97,87 @@ fun FactoryScaffold(
     stickyEnabled: Boolean,
     stickyReason: String?,
     onSticky: (() -> Unit)? = null,
+    band: BlueBand = BlueBand.Split,
+    scrollKey: Any = Unit,
+    header: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        Modifier
-            .background(factory.ops.ui.theme.Canvas)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding(),
-    ) {
-        Column(
-            Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 16.dp),
-            content = content,
-        )
-        if (stickyLabel != null) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                if (!stickyReason.isNullOrBlank()) {
-                    Text(stickyReason, style = FactoryType.meta, modifier = Modifier.padding(bottom = 8.dp))
+    val throughMenu = band == BlueBand.ThroughMenu
+    val density = LocalDensity.current
+    val pageScroll = remember(scrollKey) { ScrollState(0) }
+    val headerPx = remember(scrollKey) { mutableIntStateOf(0) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(SurfaceWhite).imePadding()) {
+        val contentBluePx = with(density) {
+            ((maxHeight * 0.40f).toPx() - headerPx.intValue).coerceAtLeast(0f)
+        }
+        val blueOffset = if (throughMenu) 0 else -pageScroll.value
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Blue)
+                    .onGloballyPositioned { headerPx.intValue = it.size.height }
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            ) {
+                header()
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds(),
+            ) {
+                if (!throughMenu && contentBluePx > 0f) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { contentBluePx.toDp() })
+                            .offset { IntOffset(0, blueOffset) }
+                            .background(Blue),
+                    )
                 }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    PillButton(stickyLabel, Action, stickyEnabled) { if (stickyEnabled) onSticky?.invoke() }
+                CompositionLocalProvider(
+                    LocalPageScroll provides PageScroll(
+                        pageScroll,
+                        if (throughMenu) 0.dp else with(density) { contentBluePx.toDp() },
+                    ),
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        content = content,
+                    )
                 }
             }
-        }
-        NavigationBar(containerColor = SurfaceWhite) {
-            tabs.forEachIndexed { index, (label, icon) ->
-                NavigationBarItem(
-                    selected = index == selectedIndex,
-                    onClick = { onSelect(index) },
-                    icon = { androidx.compose.material3.Icon(icon, contentDescription = label) },
-                    label = { Text(label, style = FactoryType.caption) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Action,
-                        selectedTextColor = Action,
-                        unselectedIconColor = InkMuted,
-                        unselectedTextColor = InkMuted,
-                        indicatorColor = Chip,
-                    ),
-                )
+            if (stickyLabel != null) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    if (!stickyReason.isNullOrBlank()) {
+                        Text(stickyReason, style = FactoryType.meta, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        PillButton(stickyLabel, Action, stickyEnabled) { if (stickyEnabled) onSticky?.invoke() }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            Row(
+                Modifier.fillMaxWidth().background(SurfaceWhite).padding(top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, (label, icon) ->
+                    val selected = index == selectedIndex
+                    val tint = if (selected) Action else InkMuted
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable { onSelect(index) }
+                            .padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+                        Text(label, style = FactoryType.caption.copy(color = tint), maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -173,9 +252,7 @@ fun RecordCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .raisedCard()
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -228,9 +305,7 @@ fun SectionCard(title: String, body: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .raisedCard()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -244,9 +319,7 @@ fun MenuTile(title: String, modifier: Modifier = Modifier, subtitle: String = ""
     Column(
         modifier
             .heightIn(min = 96.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .raisedCard()
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -275,6 +348,30 @@ fun PillButton(label: String, color: Color, enabled: Boolean = true, onClick: ()
 }
 
 @Composable
+fun ActionButton(
+    label: String,
+    color: Color,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        textAlign = TextAlign.Center,
+        style = FactoryType.body.copy(
+            color = if (enabled) OnAction else InkMuted,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (enabled) color else Line)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
 fun RegisterAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         PillButton(label, Action, enabled, onClick)
@@ -283,37 +380,29 @@ fun RegisterAction(label: String, enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun PinPad(entered: Int, onDigit: (String) -> Unit, onDelete: () -> Unit, deleteLabel: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             repeat(4) { index ->
                 Box(
                     Modifier
-                        .size(12.dp)
+                        .size(14.dp)
                         .clip(CircleShape)
                         .background(if (index < entered) Ink else Line),
                 )
             }
         }
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", deleteLabel)).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 row.forEach { key ->
-                    if (key.isEmpty()) {
-                        Spacer(Modifier.weight(1f).height(36.dp))
-                    } else {
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(SurfaceWhite)
-                                    .border(1.dp, Line, RoundedCornerShape(50))
-                                    .clickable { if (key == deleteLabel) onDelete() else onDigit(key) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(key, style = if (key == deleteLabel) FactoryType.meta else FactoryType.quantity)
-                            }
+                    when {
+                        key.isEmpty() -> Spacer(Modifier.size(72.dp))
+                        key == deleteLabel -> Box(
+                            Modifier.size(72.dp).clickable(onClick = onDelete),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(key, style = FactoryType.meta.copy(color = Ink, fontWeight = FontWeight.SemiBold))
                         }
+                        else -> GlassKey(key) { onDigit(key) }
                     }
                 }
             }
@@ -322,13 +411,27 @@ fun PinPad(entered: Int, onDigit: (String) -> Unit, onDelete: () -> Unit, delete
 }
 
 @Composable
+private fun GlassKey(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(72.dp)
+            .shadow(6.dp, CircleShape, ambientColor = Color(0x1A003B95), spotColor = Color(0x14003B95))
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Chip.copy(alpha = 0.72f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.35f))), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = FactoryType.screenTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Normal))
+    }
+}
+
+@Composable
 fun MetricTile(title: String, quantity: String, unit: String, modifier: Modifier = Modifier) {
     Column(
         modifier
             .heightIn(min = 96.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .raisedCard()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

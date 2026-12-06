@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +37,7 @@ import factory.ops.domain.orders.PayWeek
 import factory.ops.domain.orders.WorkerWeekPay
 import factory.ops.ui.AppBackHandler
 import factory.ops.ui.components.LabeledField
+import factory.ops.ui.components.raisedCard
 import factory.ops.ui.components.RegisterAction
 import factory.ops.ui.resources.Res
 import factory.ops.ui.resources.*
@@ -79,7 +80,7 @@ fun PayScreen(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -111,9 +112,7 @@ fun PayScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SurfaceWhite)
-                        .border(1.dp, Line, RoundedCornerShape(8.dp)),
+                        .raisedCard(),
                 ) {
                     TableRow(
                         stringResource(Res.string.role_worker),

@@ -1,5 +1,6 @@
 package factory.ops.ui.production
 
+import factory.ops.ui.components.raisedCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +57,10 @@ fun ProductionScreen(
     looms: LoomService,
     actor: Actor,
     modifier: Modifier = Modifier,
+    onForm: (Boolean) -> Unit = {},
 ) {
     var recording by remember { mutableStateOf(false) }
+    SideEffect { onForm(recording) }
     var revision by remember { mutableStateOf(0) }
     val rows = orders.production(actor).let { if (revision < 0) emptyList() else it }
     AppBackHandler(enabled = recording) { recording = false }
@@ -69,7 +73,7 @@ fun ProductionScreen(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (rows.isEmpty()) {
@@ -106,7 +110,7 @@ fun ProductionEntry(
     val jobs = orders.assignments(actor)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(Res.string.field_loom_number), style = FactoryType.meta)
@@ -181,9 +185,7 @@ fun ProductionToday(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(SurfaceWhite)
-                .border(1.dp, Line, RoundedCornerShape(8.dp))
+                .raisedCard()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

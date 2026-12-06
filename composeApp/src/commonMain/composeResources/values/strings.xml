@@ -35,6 +35,7 @@
     <string name="open_orders">Open orders</string>
     <string name="shortages">Material shortages</string>
     <string name="holds">Quality holds</string>
+    <string name="hold_orders">Hold orders</string>
     <string name="pay_exceptions">Settlement exceptions</string>
     <string name="today_looms">Today's looms</string>
     <string name="section_scheduled_deliveries">Scheduled deliveries</string>
@@ -82,6 +83,9 @@
     <string name="action_remove_image">Remove image</string>
     <string name="status_none">None</string>
     <string name="unit_orders">orders</string>
+    <string name="unit_parties">parties</string>
+    <string name="unit_looms">looms</string>
+    <string name="unit_workers">workers</string>
     <string name="unit_lots">lots</string>
     <string name="unit_periods">periods</string>
     <string name="tab_home">Home</string>
@@ -226,6 +230,17 @@
     <string name="invoice_variance_missing">The allowed variance is not set.</string>
     <string name="invoice_yarn_returned">Returned</string>
     <string name="action_deliver">Deliver</string>
+    <string name="action_hold">Hold</string>
+    <string name="hold_prompt">Hold this order</string>
+    <string name="hold_reason_yarn_available">Yarn available</string>
+    <string name="hold_reason_waiting">Waiting for yarn</string>
+    <string name="hold_reason_yarn_problem">Yarn problem</string>
+    <string name="hold_reason_payment">Payment problem</string>
+    <string name="hold_reason_other">Others</string>
+    <string name="hold_reason_add">Add a reason</string>
+    <string name="field_hold_reason">Reason</string>
+    <string name="field_new_reason">New reason</string>
+    <string name="field_hold_comment">Comment</string>
     <string name="action_add_item">+</string>
     <string name="action_remove_item">−</string>
     <string name="confirm_remove_item">Remove this item?</string>

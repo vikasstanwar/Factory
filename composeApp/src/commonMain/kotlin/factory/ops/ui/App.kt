@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +42,14 @@ import org.jetbrains.compose.resources.stringResource
 fun App(graph: AppGraph) {
     val localAuth = graph.localAuth
     var user by remember { mutableStateOf<factory.ops.data.auth.AuthenticatedUser?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    DisposableEffect(graph) {
+        graph.setDatabaseListener { refresh += 1 }
+        onDispose { graph.setDatabaseListener(null) }
+    }
     FactoryTheme {
         val signedIn = user
+        if (refresh < 0) return@FactoryTheme
         if (signedIn == null) {
             SignInScreen { pin ->
                 val result = localAuth.signIn(pin)
@@ -84,8 +91,9 @@ private fun SignInScreen(onSignIn: (String) -> SignInResult) {
         }
         Spacer(Modifier.height(32.dp))
         Column(
-            Modifier.fillMaxWidth().background(factory.ops.ui.theme.SurfaceWhite).padding(16.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(stringResource(Res.string.pin), style = FactoryType.meta)
             PinPad(

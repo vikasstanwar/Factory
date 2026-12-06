@@ -14,6 +14,8 @@ import factory.ops.domain.yarn.YarnService
 
 class AppGraph(private val driver: SqlDriver) {
     private val database = FactoryDatabase(driver)
+    private var remoteApplied = false
+    private var databaseListener: (() -> Unit)? = null
     private val floor = SqlFloorStore(database)
     val localAuth = LocalAuth(database)
     val parties = PartyService(floor)
@@ -28,5 +30,15 @@ class AppGraph(private val driver: SqlDriver) {
 
     fun bootstrap() {
         localAuth.seedPilotData()
+    }
+
+    fun setDatabaseListener(listener: (() -> Unit)?) {
+        databaseListener = listener
+        if (remoteApplied) listener?.invoke()
+    }
+
+    fun noteRemoteApplied() {
+        remoteApplied = true
+        databaseListener?.invoke()
     }
 }

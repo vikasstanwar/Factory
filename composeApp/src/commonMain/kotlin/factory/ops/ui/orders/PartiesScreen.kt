@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,7 +79,7 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
     val inactive = stringResource(Res.string.status_inactive)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {

@@ -11,7 +11,7 @@
 | Clients | Kotlin 2.4.20, Compose Multiplatform 1.13.0, Android API 26+ and iOS 16+ | One phone UI for Android and iOS, as requested |
 | UI system | `docs/interface-design.md` | The placeholder theme in `App.kt` is not the design |
 | Pilot store | SQLDelight 2.4.1 on SQLite, on device | The pilot has no server |
-| Later store | PostgreSQL behind the same repository interfaces | Requested for a later stage |
+| Later store | PostgreSQL behind the same repository interfaces | Android reads SQLDelight and syncs those tables with the Aiven `factory` schema in the background. iOS still uses SQLDelight only |
 | Later API | The REST shape in `doc/AGENTS.md` section 7 | Not built in the pilot. Use cases keep the same names so a server can mirror them |
 | Web | Not in the pilot | A later client can call the same use cases |
 | Money and quantity | Canonical decimal text plus a 3-letter currency code or a unit code | SQLDelight has no decimal column. Floating point is forbidden |
@@ -144,6 +144,4 @@ Do not start a later stage by hard-coding a wastage percent, a rate, or a conver
 
 ## 9. Operations later
 
-Dev, staging, and production stay separate once a server exists. Migrations are the SQLDelight schema now and versioned SQL later. Backups, RPO, RTO, and region are **TBD**. Do not claim a restore has been tested until it has.
-
-The on-device database is the pilot's system of record. Two phones do not sync until that later store exists. Design the use cases so a queued offline capture can be added without rewriting them. Do not build the sync protocol in the pilot.
+Dev, staging, and production stay separate once a server exists. The shared store's first version is `db/migrations/001_factory_schema.sql`, applied to the `factory` schema. The plan is `db/MIGRATION.md`. Android keeps SQLDelight on the phone so a menu tap does not wait on the network, and a background sync copies those tables to and from Aiven. iOS does not sync. Backups, RPO, RTO, and region are **TBD**. Do not claim a restore has been tested until it has.

@@ -1,5 +1,6 @@
 package factory.ops.ui.orders
 
+import factory.ops.ui.components.raisedCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,17 +19,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import factory.ops.domain.catalog.Actor
@@ -58,8 +66,8 @@ import factory.ops.ui.admin.ChoiceCard
 import factory.ops.ui.admin.DateRangeFields
 import factory.ops.ui.components.FilterChips
 import factory.ops.ui.components.LabeledField
+import factory.ops.ui.components.ActionButton
 import factory.ops.ui.components.PillButton
-import factory.ops.ui.components.RegisterAction
 import factory.ops.ui.components.SearchField
 import factory.ops.ui.components.StatusTone
 import factory.ops.ui.resources.Res
@@ -87,6 +95,7 @@ fun OrdersScreen(
     actor: Actor,
     mode: OrderMode,
     modifier: Modifier = Modifier,
+    onForm: (Boolean) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
@@ -131,13 +140,18 @@ fun OrdersScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var revision by remember { mutableStateOf(0) }
     var addingLoom by remember { mutableStateOf(false) }
+    SideEffect { onForm(editing || addingLoom) }
     var invoicing by remember { mutableStateOf(false) }
+    var deliverOpen by remember(selectedId) { mutableStateOf(false) }
+    var holding by remember(selectedId) { mutableStateOf(false) }
     val sampleLabel = stringResource(Res.string.order_sample_required)
     val reuseLabel = stringResource(Res.string.order_reuse_spec)
     AppBackHandler(enabled = editing || selectedId != null) {
         error = null
         when {
             invoicing -> invoicing = false
+            holding -> holding = false
+            deliverOpen -> deliverOpen = false
             addingLoom -> addingLoom = false
             editing -> editing = false
             else -> selectedId = null
@@ -159,9 +173,11 @@ fun OrdersScreen(
         InvoiceScreen(orders, yarn, parties, actor, selected.id, modifier)
         return
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var actionBarPx by remember { mutableIntStateOf(0) }
+    val actionBar = with(LocalDensity.current) { actionBarPx.toDp() }
+    Box(modifier) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().pageScroll().padding(bottom = actionBar),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
@@ -288,10 +304,9 @@ fun OrdersScreen(
                         onFeedback = { feedback = it; error = null },
                         onChanged = { revision += 1 },
                         onError = { error = it },
-        showAddLoom = canAddLoom && !addingLoom,
-        onAddLoom = { addingLoom = true; pairs = listOf(freshMapping(today)); error = null },
-        onInvoice = { invoicing = true; error = null },
-    )
+                        showAddLoom = canAddLoom && !addingLoom,
+                        onAddLoom = { addingLoom = true; pairs = listOf(freshMapping(today)); error = null },
+                    )
                     NextFields(
                         step = step,
                         looms = looms.list(actor).filter { it.status == "AVAILABLE" },
@@ -375,6 +390,14 @@ fun OrdersScreen(
                 Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
             }
         }
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onGloballyPositioned { actionBarPx = it.size.height },
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         val canSave = partyId.isNotBlank() && orderKind.isNotBlank() && reference.isNotBlank() && product.isNotBlank() &&
             quantity.isNotBlank() && unit.isNotBlank() && rateBasis.isNotBlank() &&
             (orderKind != OrderKind.JOB_WORK || allowedVariance.isNotBlank())
@@ -400,6 +423,53 @@ fun OrdersScreen(
             step == OrderStep.PAY -> stringResource(Res.string.action_calculate)
             else -> null
         }
+        val opened = selected
+        val deliveryStage = opened?.let { orders.stage(it, orders.jobs(actor, it.id)) }
+        val showInvoice = opened != null && deliveryStage != "OPEN" &&
+            deliveryStage != "CANCELLED" && deliveryStage != "SAMPLE_PENDING" && deliveryStage != "ON_HOLD"
+        val showDeliver = deliveryStage == "PRODUCTION"
+        val canHold = opened != null && opened.status != "ON_HOLD" && opened.status != "CANCELLED" &&
+            opened.status != "COMPLETED" && opened.status != "CLOSED"
+        if (canHold && opened != null) {
+            ActionButton(stringResource(Res.string.action_hold), Action) { holding = true }
+        }
+        if (holding && opened != null) {
+            HoldPrompt(
+                reasons = orders.holdReasons(actor),
+                error = error,
+                onDismiss = { holding = false },
+                onHold = { reason, comment ->
+                    when (val result = orders.hold(actor, opened.id, reason, comment)) {
+                        is Outcome.Saved -> {
+                            holding = false
+                            revision += 1
+                            error = null
+                        }
+                        is Outcome.Refused -> error = result.reason
+                    }
+                },
+            )
+        }
+        if ((showDeliver || showInvoice) && opened != null) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (showDeliver && deliverOpen) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DeliveryForm(orders, actor, opened, { revision += 1 }, { error = it })
+                    }
+                }
+                if (showDeliver) {
+                    ActionButton(stringResource(Res.string.action_deliver), Action) { deliverOpen = !deliverOpen }
+                }
+                if (showInvoice) ActionButton(stringResource(Res.string.action_generate_invoice), Action) {
+                    invoicing = true
+                    error = null
+                }
+            }
+        }
         if (primary != null) {
             val enabled = when {
                 editing -> canSave
@@ -417,7 +487,8 @@ fun OrdersScreen(
                 step == OrderStep.PAY -> false
                 else -> true
             }
-            RegisterAction(primary, enabled = enabled) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                ActionButton(primary, Action, enabled) {
                 error = null
                 val orderId = selected?.id
                 fun saved() { revision += 1 }
@@ -526,7 +597,9 @@ fun OrdersScreen(
                     }
                     else -> editing = true
                 }
+                }
             }
+        }
         }
     }
 }
@@ -548,9 +621,7 @@ private fun PartyOrders(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(SurfaceWhite)
-                    .border(1.dp, Line, RoundedCornerShape(8.dp)),
+                    .raisedCard(),
             ) {
                 Text(partyName, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = FactoryType.section)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
@@ -635,6 +706,67 @@ private fun shortOrderDate(iso: String): String {
     return "$day/$month/${year % 100}"
 }
 
+private const val NewHoldReason = "\u0000new"
+
+@Composable
+private fun HoldPrompt(
+    reasons: List<String>,
+    error: String?,
+    onDismiss: () -> Unit,
+    onHold: (String, String) -> Unit,
+) {
+    val builtin = listOf(
+        stringResource(Res.string.hold_reason_yarn_available),
+        stringResource(Res.string.hold_reason_waiting),
+        stringResource(Res.string.hold_reason_yarn_problem),
+        stringResource(Res.string.hold_reason_payment),
+        stringResource(Res.string.hold_reason_other),
+    )
+    val choices = builtin + reasons.filter { it !in builtin }
+    var selected by remember { mutableStateOf(choices.first()) }
+    var custom by remember { mutableStateOf("") }
+    var comment by remember { mutableStateOf("") }
+    val reason = if (selected == NewHoldReason) custom.trim() else selected
+    val ready = reason.isNotBlank() && comment.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceWhite,
+        title = { Text(stringResource(Res.string.hold_prompt), style = FactoryType.section) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                choices.forEach { choice ->
+                    Text(
+                        choice,
+                        style = FactoryType.body.copy(color = if (selected == choice) Action else Ink),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { selected = choice },
+                    )
+                }
+                Text(
+                    stringResource(Res.string.hold_reason_add),
+                    style = FactoryType.body.copy(color = if (selected == NewHoldReason) Action else Ink),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { selected = NewHoldReason },
+                )
+                if (selected == NewHoldReason) {
+                    LabeledField(stringResource(Res.string.field_new_reason), custom, { custom = it })
+                }
+                LabeledField(stringResource(Res.string.field_hold_comment), comment, { comment = it })
+                if (!error.isNullOrBlank()) Text(error, style = FactoryType.meta.copy(color = Bad))
+            }
+        },
+        confirmButton = {
+            PillButton(stringResource(Res.string.action_hold), Action, enabled = ready) {
+                if (ready) onHold(reason, comment.trim())
+            }
+        },
+        dismissButton = {
+            PillButton(stringResource(Res.string.action_no), InkMuted, onClick = onDismiss)
+        },
+    )
+}
+
 @Composable
 private fun OrderDetail(
     orders: OrderService,
@@ -652,7 +784,6 @@ private fun OrderDetail(
     onError: (String) -> Unit,
     showAddLoom: Boolean,
     onAddLoom: () -> Unit,
-    onInvoice: () -> Unit,
 ) {
     val order = orders.list(actor).first { it.id == orderId }
     val line = orders.line(actor, orderId)
@@ -670,6 +801,10 @@ private fun OrderDetail(
             Text(orderStatus(stage), style = FactoryType.meta.copy(color = statusColor))
         }
         Text(party?.name.orEmpty(), style = FactoryType.body)
+        orders.holdFor(actor, orderId)?.let { hold ->
+            Fact(stringResource(Res.string.field_hold_reason), hold.reason)
+            Fact(stringResource(Res.string.field_hold_comment), hold.comment)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Fact(stringResource(Res.string.field_order_type), orderKindLabel(order.kind), Modifier.weight(1f))
             if (order.kind == OrderKind.JOB_WORK) {
@@ -707,11 +842,13 @@ private fun OrderDetail(
                     var typedRate by remember(line.rateAmount) { mutableStateOf(line.rateAmount) }
                     LabeledField(stringResource(Res.string.field_order_rate), typedRate, { typedRate = it }, keyboard = KeyboardType.Decimal)
                     if (typedRate.trim() != line.rateAmount) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                         PillButton(stringResource(Res.string.action_save), Action) {
                             when (val result = orders.setOrderRate(actor, orderId, typedRate)) {
                                 is Outcome.Saved -> onChanged()
                                 is Outcome.Refused -> onError(result.reason)
                             }
+                        }
                         }
                     }
                 }
@@ -798,15 +935,12 @@ private fun OrderDetail(
             }
         }
     }
-    if (stage != "CANCELLED" && stage != "SAMPLE_PENDING" && stage != "ON_HOLD") {
-        DeliveryForm(orders, actor, order, onChanged, onError)
-        PillButton(stringResource(Res.string.action_generate_invoice), Action, onClick = onInvoice)
-    }
     if (showAddLoom) {
         Text(
             stringResource(Res.string.action_assign_another),
             style = FactoryType.section.copy(color = Action),
-            modifier = Modifier.clickable { onAddLoom() },
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth().clickable { onAddLoom() },
         )
     }
     if (order.status == "SAMPLE_PENDING" && mode == OrderMode.Operate) {
@@ -815,7 +949,8 @@ private fun OrderDetail(
         Text(
             stringResource(Res.string.action_request_revision),
             style = FactoryType.section.copy(color = Action),
-            modifier = Modifier.clickable {
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth().clickable {
                 when (val result = orders.requestRevision(actor, orderId, feedback)) {
                     is Outcome.Saved -> onChanged()
                     is Outcome.Refused -> onError(result.reason)
@@ -830,9 +965,7 @@ private fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .raisedCard()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
@@ -1242,7 +1375,6 @@ private fun DeliveryForm(
     onChanged: () -> Unit,
     onError: (String) -> Unit,
 ) {
-    var open by remember(order.id) { mutableStateOf(false) }
     var kind by remember(order.id) { mutableStateOf("") }
     var quantity by remember(order.id) { mutableStateOf("") }
     var weight by remember(order.id) { mutableStateOf("") }
@@ -1254,10 +1386,6 @@ private fun DeliveryForm(
         if (yarnReady) DeliveryKind.YARN to stringResource(Res.string.delivery_yarn) else null,
     )
     val chosen = if (options.size == 1) options.first().first else kind
-    if (!open) {
-        PillButton(stringResource(Res.string.action_deliver), Action, enabled = options.isNotEmpty()) { open = true }
-        return
-    }
     if (options.size > 1) {
         DropdownField(
             label = stringResource(Res.string.action_deliver),
@@ -1302,6 +1430,7 @@ private fun DeliveryForm(
             keyboard = KeyboardType.Decimal,
         )
     }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
     PillButton(
         stringResource(Res.string.action_save),
         Action,
@@ -1309,7 +1438,6 @@ private fun DeliveryForm(
     ) {
         when (val result = orders.recordDelivery(actor, order.id, chosen, quantity, if (chosen == DeliveryKind.PRODUCT) weight else "")) {
             is Outcome.Saved -> {
-                open = false
                 kind = ""
                 quantity = ""
                 weight = ""
@@ -1317,6 +1445,7 @@ private fun DeliveryForm(
             }
             is Outcome.Refused -> onError(result.reason)
         }
+    }
     }
 }
 
@@ -1442,7 +1571,7 @@ private fun InvoiceScreen(
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1531,9 +1660,7 @@ private fun InvoiceTable(headers: List<String>, rows: List<List<String>>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp)),
+            .raisedCard(),
     ) {
         InvoiceRow(headers, header = true)
         rows.forEach { InvoiceRow(it, header = false) }

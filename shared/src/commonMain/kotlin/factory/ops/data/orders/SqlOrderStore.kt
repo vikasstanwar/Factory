@@ -3,6 +3,7 @@ package factory.ops.data.orders
 import factory.ops.db.FactoryDatabase
 import factory.ops.domain.orders.CustomerOrder
 import factory.ops.domain.orders.InspectionEntry
+import factory.ops.domain.orders.OrderHold
 import factory.ops.domain.orders.OrderInvoice
 import factory.ops.domain.orders.OrderLine
 import factory.ops.domain.orders.OrderStore
@@ -198,6 +199,18 @@ class SqlOrderStore(private val database: FactoryDatabase) : OrderStore {
             invoice.issuedOn, invoice.issuedBy,
         )
     }
+
+    override fun insertHold(hold: OrderHold) {
+        queries.insertOrderHold(hold.id, hold.orderId, hold.reason, hold.comment, hold.previousStatus, hold.heldBy, hold.heldOn)
+    }
+
+    override fun holdsFor(orderId: String): List<OrderHold> =
+        queries.holdsForOrder(orderId) { id, order, reason, comment, previous, heldBy, heldOn ->
+            OrderHold(id, order, reason, comment, previous, heldBy, heldOn)
+        }.executeAsList()
+
+    override fun holdReasons(factoryId: String): List<String> =
+        queries.holdReasons(factoryId).executeAsList()
 }
 
 private fun toJob(

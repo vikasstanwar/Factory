@@ -8,6 +8,7 @@ coroutines = "1.10.2"
 kotlin = "2.4.20"
 ktlint = "13.1.0"
 sqldelight = "2.4.1"
+postgres-jdbc = "42.2.5"
 
 [libraries]
 androidx-activity-compose = "androidx.activity:activity-compose:1.12.1"
@@ -15,6 +16,7 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
 sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
+postgres-jdbc = { module = "org.postgresql:postgresql", version.ref = "postgres-jdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

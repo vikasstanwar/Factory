@@ -111,7 +111,7 @@ On the order, each mapping is a loom, a worker, a start date, and an end date. T
 
 **Sample states:** `DRAFT → SUBMITTED → REVISION_REQUIRED → RESUBMITTED → APPROVED or REJECTED`.
 
-**Order states:** `OPEN → SCHEDULED → YARN_PREPARATION → LOOM_SETUP → PRODUCTION → COMPLETED`. Open is the order as received. The owner then assigns a master, a loom, a worker, and a rate. When all of those are set, the order becomes scheduled. Yarn preparation comes after that, not before: it is warping and wefting, and it cannot start until the schedule exists. Loom setup and getting comes next. Production starts only after loom setup is done. Yarn can be received, and the product can be delivered, while the order is still on its way to completion. Each product delivery records a quantity and a weight. Delivered quantity is the sum of those deliveries, in the order's unit, with no conversion. The order is marked complete when that sum reaches the ordered quantity. A smaller delivery leaves the order where it is. Good production is the sum of good quantities recorded in the same unit. Rejected and rework quantities are left out. A line that requires a sample stays `SAMPLE_PENDING` until that sample is approved, and only then becomes open. `CANCELLED` is allowed only before any dispatch.
+**Order states:** `OPEN → SCHEDULED → YARN_PREPARATION → LOOM_SETUP → PRODUCTION → COMPLETED`. Open is the order as received. The owner then assigns a master, a loom, a worker, and a rate. When all of those are set, the order becomes scheduled. Yarn preparation comes after that, not before: it is warping and wefting, and it cannot start until the schedule exists. Loom setup and getting comes next. Production starts only after loom setup is done. Yarn can be received, and the product can be delivered, while the order is still on its way to completion. Each product delivery records a quantity and a weight. Delivered quantity is the sum of those deliveries, in the order's unit, with no conversion. The order is marked complete when that sum reaches the ordered quantity. A smaller delivery leaves the order where it is. Good production is the sum of good quantities recorded in the same unit. Rejected and rework quantities are left out. A line that requires a sample stays `SAMPLE_PENDING` until that sample is approved, and only then becomes open. `CANCELLED` is allowed only before any dispatch. The owner or the order coordinator can hold an order that is not already held, cancelled, completed, or closed. The hold asks for a reason and a comment. The reasons start as Yarn available, Waiting for yarn, Yarn problem, Payment problem, and Others. A new reason can be typed, and that reason is offered the next time. The order stays on hold, and the reason and comment stay on the order.
 
 **Acceptance:**
 
@@ -210,7 +210,7 @@ An advance reduces net and does not change gross.
 
 ## 11. Home information
 
-The owner home shows open orders, orders in production, overdue orders, material shortages, quality holds, today's loom assignments, and settlement exceptions. Each row opens the record.
+The owner home shows open orders, orders in production, overdue orders, material shortages, hold orders, quality holds, today's loom assignments, and settlement exceptions. Hold orders counts orders placed on hold. Each row opens the record.
 
 The master home shows orders ready to weave, today's loom board, output waiting for confirmation, and inspections waiting.
 

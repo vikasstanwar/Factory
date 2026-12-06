@@ -3,6 +3,7 @@ package factory.ops.ui.shell
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,14 +48,17 @@ import factory.ops.domain.catalog.Outcome
 import factory.ops.domain.catalog.PartyService
 import factory.ops.domain.orders.OrderService
 import factory.ops.domain.orders.PayService
+import factory.ops.domain.orders.PayWeek
 import factory.ops.domain.production.LoomService
 import factory.ops.ui.admin.LoomsScreen
 import factory.ops.ui.admin.WorkersScreen
 import factory.ops.ui.AppBackHandler
+import factory.ops.ui.components.BlueBand
 import factory.ops.ui.components.EmptyState
 import factory.ops.ui.components.FactoryMark
 import factory.ops.ui.components.MetricTile
 import factory.ops.ui.components.FactoryScaffold
+import factory.ops.ui.components.raisedCard
 import factory.ops.ui.components.FilterChips
 import factory.ops.ui.components.MenuTile
 import factory.ops.ui.components.SearchField
@@ -69,7 +77,9 @@ import factory.ops.ui.yarn.YarnScreen
 import factory.ops.domain.yarn.YarnService
 import factory.ops.ui.theme.Action
 import factory.ops.ui.theme.Bad
+import factory.ops.ui.theme.Blue
 import factory.ops.ui.theme.FactoryType
+import factory.ops.ui.theme.OnAction
 import factory.ops.ui.theme.Hold
 import factory.ops.ui.theme.Line
 import factory.ops.ui.theme.SurfaceWhite
@@ -132,6 +142,17 @@ fun RoleShell(
         tab.kind == PageKind.Production || tab.kind == PageKind.Yarn || tab.kind == PageKind.Pay ||
         tab.kind == PageKind.Dispatch || setup != null
 
+    val page = setup ?: tab.kind
+    val menuPage = page == PageKind.Parties || page == PageKind.LoomRegister ||
+        page == PageKind.Workers || page == PageKind.Pay
+    var formOpen by remember(role, selected, setup) { mutableStateOf(false) }
+    val headerTitle = when (setup) {
+        PageKind.Pay -> stringResource(Res.string.tab_payments)
+        PageKind.Parties -> stringResource(Res.string.tile_add_party)
+        PageKind.LoomRegister -> stringResource(Res.string.tile_add_looms)
+        PageKind.Workers -> stringResource(Res.string.tile_add_worker)
+        else -> tab.label
+    }
     FactoryScaffold(
         tabs = tabs.map { it.label to it.icon },
         selectedIndex = selected,
@@ -142,50 +163,59 @@ fun RoleShell(
         stickyLabel = tab.stickyLabel,
         stickyEnabled = false,
         stickyReason = if (tab.stickyLabel == null) null else reason,
-    ) {
-        Column(
-            if (fills) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (tab.kind != PageKind.More && setup == null) {
-                SignedInLine(user.displayName, roleLabel(role))
-            }
-            if (setup == null) {
-                ScreenHeading(tab.label)
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    FactoryMark(stringResource(Res.string.sign_in_title), size = 32.dp)
-                    if (setup == PageKind.Pay) {
-                        Text(stringResource(Res.string.tab_payments), style = FactoryType.screenTitle, modifier = Modifier.weight(1f))
-                    }
-                    Text(
-                        stringResource(Res.string.action_back),
-                        style = FactoryType.section.copy(color = Action),
-                        modifier = Modifier.clickable { setup = null }.heightIn(min = 48.dp),
+        band = if (menuPage || formOpen) BlueBand.ThroughMenu else BlueBand.Split,
+        scrollKey = page to formOpen,
+        header = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShellHeader(headerTitle, user.displayName, roleLabel(role))
+                if (role == "OWNER" || role == "FACTORY_ADMIN") {
+                    SetupTabs(
+                        selected = setup ?: tab.kind,
+                        showEarnings = role == "OWNER",
+                        onOpen = { setup = it },
                     )
                 }
             }
+        },
+    ) {
+        Column(
+            if (fills) Modifier.fillMaxSize() else Modifier.fillMaxSize().pageScroll(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             when (setup ?: tab.kind) {
                 PageKind.OwnerHome -> OwnerHome(orders, parties, looms, actor)
                 PageKind.MasterToday -> MasterToday(orders, parties, looms, actor)
-                PageKind.Production -> ProductionScreen(orders, parties, looms, actor, Modifier.weight(1f))
-                PageKind.Yarn -> YarnScreen(yarn, parties, orders, looms, actor, Modifier.weight(1f))
-                PageKind.Setup -> SetupTiles(onOpen = { setup = it })
+                PageKind.Production -> ProductionScreen(
+                    orders, parties, looms, actor, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
+                PageKind.Yarn -> YarnScreen(
+                    yarn, parties, orders, looms, actor, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
+                PageKind.Setup -> SetupTiles(parties, looms, orders, pay, actor, onOpen = { setup = it })
                 PageKind.Parties -> PartiesScreen(parties, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
                 PageKind.LoomRegister -> LoomsScreen(looms, parties, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
                 PageKind.Workers -> WorkersScreen(parties, looms, orders, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
                 PageKind.MasterLooms -> LoomBoardScreen(looms, parties, orders, actor, modifier = Modifier.weight(1f))
-                PageKind.Orders -> OrdersScreen(orders, parties, looms, yarn, actor, tab.orderMode, Modifier.weight(1f))
+                PageKind.Orders -> OrdersScreen(
+                    orders, parties, looms, yarn, actor, tab.orderMode, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
                 PageKind.Pay -> PayScreen(orders, parties, pay, actor, Modifier.weight(1f))
-                PageKind.Dispatch -> DispatchScreen(orders, parties, actor, Modifier.weight(1f))
+                PageKind.Dispatch -> DispatchScreen(
+                    orders, parties, actor, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
                 PageKind.More -> MorePage(
                     displayName = user.displayName,
                     roles = roles,
                     active = role,
+                    parties = parties,
+                    looms = looms,
+                    orders = orders,
+                    pay = pay,
+                    actor = actor,
                     onRole = { role = it },
                     onSignOut = onSignOut,
                     onOpen = { setup = it },
@@ -228,6 +258,11 @@ private fun OwnerHome(
         Triple(stringResource(Res.string.status_production), inProduction.toString(), ordersUnit),
         Triple(stringResource(Res.string.overdue_orders), overdue.toString(), ordersUnit),
         Triple(stringResource(Res.string.shortages), "0", stringResource(Res.string.unit_lots)),
+        Triple(
+            stringResource(Res.string.hold_orders),
+            listed.count { orders.stage(it, orders.jobs(actor, it.id)) == "ON_HOLD" }.toString(),
+            ordersUnit,
+        ),
         Triple(stringResource(Res.string.holds), "0", stringResource(Res.string.unit_lots)),
         Triple(stringResource(Res.string.pay_exceptions), "0", stringResource(Res.string.unit_periods)),
     )
@@ -271,9 +306,7 @@ private fun ScheduledDeliveries(orders: OrderService, parties: PartyService, act
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp)),
+            .raisedCard(),
     ) {
         Text(
             stringResource(Res.string.section_scheduled_deliveries),
@@ -398,40 +431,118 @@ private fun MasterToday(
 }
 
 @Composable
-private fun SetupTiles(onOpen: (PageKind) -> Unit, showEarnings: Boolean = false) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MenuTile(stringResource(Res.string.tile_add_party), Modifier.weight(1f)) { onOpen(PageKind.Parties) }
-            MenuTile(stringResource(Res.string.tile_add_looms), Modifier.weight(1f)) { onOpen(PageKind.LoomRegister) }
+private fun SetupTabs(selected: PageKind, showEarnings: Boolean, onOpen: (PageKind) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SetupTab(stringResource(Res.string.tile_add_party), Icons.Outlined.Person, selected == PageKind.Parties) {
+            onOpen(PageKind.Parties)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MenuTile(
-                stringResource(Res.string.tile_add_worker),
-                if (showEarnings) Modifier.weight(1f) else Modifier.fillMaxWidth(),
-            ) { onOpen(PageKind.Workers) }
-            if (showEarnings) {
-                MenuTile(stringResource(Res.string.report_earnings), Modifier.weight(1f)) { onOpen(PageKind.Pay) }
+        SetupTab(stringResource(Res.string.tile_add_looms), Icons.Outlined.Build, selected == PageKind.LoomRegister) {
+            onOpen(PageKind.LoomRegister)
+        }
+        SetupTab(stringResource(Res.string.tile_add_worker), Icons.Outlined.AccountCircle, selected == PageKind.Workers) {
+            onOpen(PageKind.Workers)
+        }
+        if (showEarnings) {
+            SetupTab(stringResource(Res.string.report_earnings), Icons.Outlined.DateRange, selected == PageKind.Pay) {
+                onOpen(PageKind.Pay)
             }
         }
     }
 }
 
 @Composable
-private fun ScreenHeading(title: String) {
+private fun SetupTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
     Row(
+        Modifier
+            .clip(shape)
+            .then(if (selected) Modifier.border(1.dp, OnAction, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FactoryMark(stringResource(Res.string.sign_in_title), size = 32.dp)
-        Text(title, style = FactoryType.screenTitle)
+        Icon(icon, contentDescription = null, tint = OnAction, modifier = Modifier.size(18.dp))
+        Text(label, style = FactoryType.meta.copy(color = OnAction), maxLines = 1)
     }
 }
 
 @Composable
-private fun SignedInLine(name: String, role: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(name, style = FactoryType.section)
-        Text(role, style = FactoryType.meta)
+private fun SetupTiles(
+    parties: PartyService,
+    looms: LoomService,
+    orders: OrderService,
+    pay: PayService,
+    actor: Actor,
+    onOpen: (PageKind) -> Unit,
+    showEarnings: Boolean = false,
+) {
+    val partiesCaption = "${parties.list(actor, "CUSTOMER").size} ${stringResource(Res.string.unit_parties)}"
+    val loomsCaption = "${looms.list(actor).size} ${stringResource(Res.string.unit_looms)}"
+    val workersCaption = "${parties.list(actor, "WORKER").size} ${stringResource(Res.string.unit_workers)}"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuTile(stringResource(Res.string.tile_add_party), Modifier.weight(1f), partiesCaption) { onOpen(PageKind.Parties) }
+            MenuTile(stringResource(Res.string.tile_add_looms), Modifier.weight(1f), loomsCaption) { onOpen(PageKind.LoomRegister) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuTile(
+                stringResource(Res.string.tile_add_worker),
+                if (showEarnings) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                workersCaption,
+            ) { onOpen(PageKind.Workers) }
+            if (showEarnings) {
+                val weekStart = PayWeek.startOf(orders.today(actor)).orEmpty()
+                val rows = pay.week(actor, weekStart)
+                val payable = orders.amountTotal(rows.map { it.payable })
+                val paid = orders.amountTotal(rows.map { it.paid })
+                MenuTile(
+                    stringResource(Res.string.report_earnings),
+                    Modifier.weight(1f),
+                    "${stringResource(Res.string.field_payable)} $payable\n${stringResource(Res.string.field_paid)} $paid",
+                ) { onOpen(PageKind.Pay) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShellHeader(title: String, name: String, role: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = FactoryType.screenTitle.copy(color = OnAction),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        FactoryMark(
+            stringResource(Res.string.sign_in_title),
+            size = 32.dp,
+            plate = OnAction,
+            ink = Blue,
+        )
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(
+                name,
+                style = FactoryType.section.copy(color = OnAction),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                role,
+                style = FactoryType.caption.copy(color = OnAction),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -440,6 +551,11 @@ private fun MorePage(
     displayName: String,
     roles: List<String>,
     active: String,
+    parties: PartyService,
+    looms: LoomService,
+    orders: OrderService,
+    pay: PayService,
+    actor: Actor,
     onRole: (String) -> Unit,
     onSignOut: () -> Unit,
     onOpen: (PageKind) -> Unit,
@@ -464,7 +580,7 @@ private fun MorePage(
         })
     }
     if (active == "OWNER") {
-        SetupTiles(onOpen, showEarnings = true)
+        SetupTiles(parties, looms, orders, pay, actor, onOpen, showEarnings = true)
         Text(stringResource(Res.string.reports), style = FactoryType.section)
         listOf(
             Res.string.report_orders,

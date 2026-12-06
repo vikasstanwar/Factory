@@ -165,6 +165,32 @@ class OrderService(
 
     fun ready(actor: Actor): List<CustomerOrder> = list(actor).filter { stage(it, orders.jobsFor(it.id)) == "OPEN" }
 
+    fun hold(actor: Actor, orderId: String, reason: String, comment: String): Outcome<CustomerOrder> {
+        if (!canCreate(actor)) return Outcome.Refused(OrderMessages.CANNOT_HOLD)
+        val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
+        if (order.status == "ON_HOLD" || order.status == "CANCELLED" || order.status == "COMPLETED" || order.status == "CLOSED") {
+            return Outcome.Refused(OrderMessages.CANNOT_HOLD)
+        }
+        val why = reason.trim()
+        val note = comment.trim()
+        if (why.isEmpty()) return Outcome.Refused(OrderMessages.HOLD_REASON_REQUIRED)
+        if (note.isEmpty()) return Outcome.Refused(OrderMessages.HOLD_COMMENT_REQUIRED)
+        orders.insertHold(OrderHold(newId(), order.id, why, note, order.status, actor.userId, clock()))
+        orders.updateOrderStatus(order.id, "ON_HOLD")
+        floor.audit(newId(), "ORDER", "HOLD", order.status, "$why — $note", actor.userId, clock())
+        return Outcome.Saved(order.copy(status = "ON_HOLD"))
+    }
+
+    fun holdFor(actor: Actor, orderId: String): OrderHold? {
+        if (requireOrder(actor, orderId) == null) return null
+        return orders.holdsFor(orderId).firstOrNull()
+    }
+
+    fun holdReasons(actor: Actor): List<String> {
+        if (!floor.hasFactoryAccess(actor.userId, actor.factoryId)) return emptyList()
+        return orders.holdReasons(actor.factoryId)
+    }
+
     fun stage(order: CustomerOrder, jobs: List<WeavingJob>): String = when (order.status) {
         "CANCELLED" -> "CANCELLED"
         "ON_HOLD" -> "ON_HOLD"

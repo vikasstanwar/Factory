@@ -1,5 +1,6 @@
 package factory.ops.ui.admin
 
+import factory.ops.ui.components.raisedCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +73,7 @@ fun LoomsScreen(looms: LoomService, parties: PartyService, actor: Actor, canEdit
     val selected = all.firstOrNull { it.id == selectedId }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).pageScroll(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
@@ -214,9 +215,7 @@ private fun TypeChoice(option: LoomTypeOption, selected: Boolean, onClick: () ->
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, if (selected) Action else Line, RoundedCornerShape(8.dp))
+            .raisedCard(if (selected) Action else Line)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

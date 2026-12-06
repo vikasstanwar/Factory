@@ -1,5 +1,6 @@
 package factory.ops.ui.admin
 
+import factory.ops.ui.components.raisedCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -120,9 +121,7 @@ fun ChoiceCard(title: String, subtitle: String, selected: Boolean, onClick: () -
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, if (selected) Action else Line, RoundedCornerShape(8.dp))
+            .raisedCard(if (selected) Action else Line)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
