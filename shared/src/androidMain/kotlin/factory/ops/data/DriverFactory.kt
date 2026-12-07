@@ -1,5 +1,6 @@
 package factory.ops.data
 
+import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import factory.ops.db.FactoryDatabase
@@ -10,6 +11,10 @@ class DriverFactory(private val context: android.content.Context) {
 
     fun createDriver(): SqlDriver {
         val sqlite = AndroidSqliteDriver(FactoryDatabase.Schema, context, "factory-operations.db")
+        sqlite.executeQuery(null, "PRAGMA journal_mode=WAL", { cursor ->
+            cursor.next()
+            QueryResult.Value(Unit)
+        }, 0, null)
         sqlite.execute(null, OUTBOX, 0, null)
         val remote = RemoteSync(
             sqlite = sqlite,

@@ -19,7 +19,8 @@ CREATE TABLE order_hold (
     comment TEXT NOT NULL,
     previous_status TEXT NOT NULL,
     held_by TEXT NOT NULL,
-    held_on TEXT NOT NULL
+    held_on TEXT NOT NULL,
+    resume_note TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE order_line (
@@ -70,11 +71,16 @@ SET status = ?
 WHERE id = ?;
 
 insertOrderHold:
-INSERT INTO order_hold(id, order_id, reason, comment, previous_status, held_by, held_on)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO order_hold(id, order_id, reason, comment, previous_status, held_by, held_on, resume_note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+noteOrderHoldResume:
+UPDATE order_hold
+SET resume_note = ?
+WHERE id = ?;
 
 holdsForOrder:
-SELECT id, order_id, reason, comment, previous_status, held_by, held_on
+SELECT id, order_id, reason, comment, previous_status, held_by, held_on, resume_note
 FROM order_hold
 WHERE order_id = ?
 ORDER BY held_on DESC;

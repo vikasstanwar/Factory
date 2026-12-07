@@ -1,0 +1,1 @@
+ALTER TABLE order_hold ADD COLUMN resume_note TEXT NOT NULL DEFAULT '';

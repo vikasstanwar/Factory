@@ -99,6 +99,16 @@ class OrderFlowTest {
         assertEquals("OPEN", note?.previousStatus)
         assertEquals(listOf("Waiting for yarn"), orders.holdReasons(owner))
         assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(owner, created.value.id, "Yarn problem", "Still waiting") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.CANNOT_RESUME, (orders.resume(master, created.value.id, "Yarn arrived") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.RESUME_NOTE_REQUIRED, (orders.resume(owner, created.value.id, " ") as Outcome.Refused).reason)
+        val resumed = orders.resume(owner, created.value.id, "Yarn arrived") as Outcome.Saved
+        assertEquals("OPEN", resumed.value.status)
+        assertEquals("OPEN", orders.stage(resumed.value, emptyList()))
+        val kept = orders.holdFor(owner, created.value.id)
+        assertEquals("Waiting for yarn", kept?.reason)
+        assertEquals("Yarn arrived", kept?.resumeNote)
+        assertEquals(OrderStep.ASSIGN_JOB, orders.nextStep(owner, created.value.id))
+        assertEquals(OrderMessages.CANNOT_RESUME, (orders.resume(owner, created.value.id, "Again") as Outcome.Refused).reason)
     }
 
     @Test
@@ -776,6 +786,10 @@ private class MemoryOrders : OrderStore {
     override fun insertInvoice(invoice: factory.ops.domain.orders.OrderInvoice) { invoices += invoice }
     private val holds = mutableListOf<factory.ops.domain.orders.OrderHold>()
     override fun insertHold(hold: factory.ops.domain.orders.OrderHold) { holds += hold }
+    override fun noteResume(holdId: String, note: String) {
+        val index = holds.indexOfFirst { it.id == holdId }
+        if (index >= 0) holds[index] = holds[index].copy(resumeNote = note)
+    }
     override fun holdsFor(orderId: String) = holds.filter { it.orderId == orderId }.sortedByDescending { it.heldOn }
     override fun holdReasons(factoryId: String) =
         holds.filter { hold -> orders.any { it.id == hold.orderId && it.factoryId == factoryId } }

@@ -10,7 +10,7 @@
 
 ## 2026-12-03 — Role shells match the screen contract
 
-- Sign-in is a 4-digit PIN pad. Each pilot role has its own PIN. The PIN is not shown on screen, and there is no account-swap control.
+- Sign-in is four PIN boxes. The phone keyboard enters one digit in each. Each pilot role has its own PIN. The PIN is not shown on screen, and there is no account-swap control.
 - Each of the 15 roles has its own bottom navigation. Owner and master no longer stand in for the other roles.
 - Lists that have no records yet show an empty state. Sticky actions stay disabled with “This step has no records yet.”
 - The Android driver already creates the database, so startup no longer runs schema creation a second time.

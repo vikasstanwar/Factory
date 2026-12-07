@@ -144,12 +144,14 @@ fun OrdersScreen(
     var invoicing by remember { mutableStateOf(false) }
     var deliverOpen by remember(selectedId) { mutableStateOf(false) }
     var holding by remember(selectedId) { mutableStateOf(false) }
+    var resuming by remember(selectedId) { mutableStateOf(false) }
     val sampleLabel = stringResource(Res.string.order_sample_required)
     val reuseLabel = stringResource(Res.string.order_reuse_spec)
     AppBackHandler(enabled = editing || selectedId != null) {
         error = null
         when {
             invoicing -> invoicing = false
+            resuming -> resuming = false
             holding -> holding = false
             deliverOpen -> deliverOpen = false
             addingLoom -> addingLoom = false
@@ -377,7 +379,7 @@ fun OrdersScreen(
                     } else {
                         val open = rows.filter { orders.stage(it, orders.jobs(actor, it.id)) != "COMPLETED" && it.status != "CANCELLED" }
                         val closed = rows.filter { orders.stage(it, orders.jobs(actor, it.id)) == "COMPLETED" }
-                        Text(stringResource(Res.string.open_orders), style = FactoryType.section)
+                        Text(stringResource(Res.string.open_orders), style = FactoryType.section.copy(color = Action))
                         if (open.isEmpty()) Text(stringResource(Res.string.empty_open_orders), style = FactoryType.body)
                         PartyOrders(open, orders, parties, actor, openOrder)
                         Text(stringResource(Res.string.closed_orders), style = FactoryType.section)
@@ -430,6 +432,28 @@ fun OrdersScreen(
         val showDeliver = deliveryStage == "PRODUCTION"
         val canHold = opened != null && opened.status != "ON_HOLD" && opened.status != "CANCELLED" &&
             opened.status != "COMPLETED" && opened.status != "CLOSED"
+        val canResume = opened != null && opened.status == "ON_HOLD"
+        if (canResume && opened != null) {
+            ActionButton(stringResource(Res.string.action_resume), Action) { resuming = true }
+        }
+        if (resuming && opened != null) {
+            val held = orders.holdFor(actor, opened.id)
+            ResumePrompt(
+                reason = held?.reason.orEmpty(),
+                error = error,
+                onDismiss = { resuming = false },
+                onResume = { justification ->
+                    when (val result = orders.resume(actor, opened.id, justification)) {
+                        is Outcome.Saved -> {
+                            resuming = false
+                            revision += 1
+                            error = null
+                        }
+                        is Outcome.Refused -> error = result.reason
+                    }
+                },
+            )
+        }
         if (canHold && opened != null) {
             ActionButton(stringResource(Res.string.action_hold), Action) { holding = true }
         }
@@ -666,11 +690,12 @@ private fun OrderRow(
 ) {
     val label = if (header) FactoryType.caption else FactoryType.body
     val detail = if (header) FactoryType.caption else FactoryType.meta
-    val statusColor = when (tone) {
-        StatusTone.Good -> Good
-        StatusTone.Hold -> Hold
-        StatusTone.Bad -> Bad
-        StatusTone.Muted -> InkMuted
+    val statusColor = when {
+        !header && status == stringResource(Res.string.status_open) -> Action
+        tone == StatusTone.Good -> Good
+        tone == StatusTone.Hold -> Hold
+        tone == StatusTone.Bad -> Bad
+        else -> InkMuted
     }
     Row(
         Modifier
@@ -768,6 +793,38 @@ private fun HoldPrompt(
 }
 
 @Composable
+private fun ResumePrompt(
+    reason: String,
+    error: String?,
+    onDismiss: () -> Unit,
+    onResume: (String) -> Unit,
+) {
+    var note by remember { mutableStateOf("") }
+    val ready = note.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceWhite,
+        title = { Text(stringResource(Res.string.resume_prompt), style = FactoryType.section) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(Res.string.field_hold_reason), style = FactoryType.meta)
+                Text(reason, style = FactoryType.body)
+                LabeledField(stringResource(Res.string.field_resume_note), note, { note = it })
+                if (!error.isNullOrBlank()) Text(error, style = FactoryType.meta.copy(color = Bad))
+            }
+        },
+        confirmButton = {
+            PillButton(stringResource(Res.string.action_resume), Action, enabled = ready) {
+                if (ready) onResume(note.trim())
+            }
+        },
+        dismissButton = {
+            PillButton(stringResource(Res.string.action_no), InkMuted, onClick = onDismiss)
+        },
+    )
+}
+
+@Composable
 private fun OrderDetail(
     orders: OrderService,
     parties: PartyService,
@@ -789,11 +846,12 @@ private fun OrderDetail(
     val line = orders.line(actor, orderId)
     val party = parties.list(actor, "CUSTOMER").firstOrNull { it.id == order.partyId }
     val stage = orders.stage(order, orders.jobs(actor, orderId))
-    val statusColor = when (orderTone(stage)) {
-        StatusTone.Good -> Good
-        StatusTone.Hold -> Hold
-        StatusTone.Bad -> Bad
-        StatusTone.Muted -> InkMuted
+    val statusColor = when {
+        stage == "OPEN" -> Action
+        orderTone(stage) == StatusTone.Good -> Good
+        orderTone(stage) == StatusTone.Hold -> Hold
+        orderTone(stage) == StatusTone.Bad -> Bad
+        else -> InkMuted
     }
     DetailCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -804,6 +862,9 @@ private fun OrderDetail(
         orders.holdFor(actor, orderId)?.let { hold ->
             Fact(stringResource(Res.string.field_hold_reason), hold.reason)
             Fact(stringResource(Res.string.field_hold_comment), hold.comment)
+            if (hold.resumeNote.isNotBlank()) {
+                Fact(stringResource(Res.string.field_resume_note), hold.resumeNote)
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Fact(stringResource(Res.string.field_order_type), orderKindLabel(order.kind), Modifier.weight(1f))

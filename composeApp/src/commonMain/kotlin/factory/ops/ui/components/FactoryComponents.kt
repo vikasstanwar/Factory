@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -42,10 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +54,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import factory.ops.ui.theme.Action
 import factory.ops.ui.theme.Blue
 import factory.ops.ui.theme.Chip
@@ -144,7 +143,7 @@ fun FactoryScaffold(
                     ),
                 ) {
                     Column(
-                        Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp),
                         content = content,
                     )
                 }
@@ -159,7 +158,6 @@ fun FactoryScaffold(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
             Row(
                 Modifier.fillMaxWidth().background(SurfaceWhite).padding(top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -379,55 +377,13 @@ fun RegisterAction(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun PinPad(entered: Int, onDigit: (String) -> Unit, onDelete: () -> Unit, deleteLabel: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            repeat(4) { index ->
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(if (index < entered) Ink else Line),
-                )
-            }
-        }
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", deleteLabel)).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                row.forEach { key ->
-                    when {
-                        key.isEmpty() -> Spacer(Modifier.size(72.dp))
-                        key == deleteLabel -> Box(
-                            Modifier.size(72.dp).clickable(onClick = onDelete),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(key, style = FactoryType.meta.copy(color = Ink, fontWeight = FontWeight.SemiBold))
-                        }
-                        else -> GlassKey(key) { onDigit(key) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassKey(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(72.dp)
-            .shadow(6.dp, CircleShape, ambientColor = Color(0x1A003B95), spotColor = Color(0x14003B95))
-            .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Chip.copy(alpha = 0.72f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.35f))), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = FactoryType.screenTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Normal))
-    }
-}
-
-@Composable
-fun MetricTile(title: String, quantity: String, unit: String, modifier: Modifier = Modifier) {
+fun MetricTile(
+    title: String,
+    quantity: String,
+    unit: String,
+    modifier: Modifier = Modifier,
+    titleColor: Color = InkMuted,
+) {
     Column(
         modifier
             .heightIn(min = 96.dp)
@@ -435,7 +391,7 @@ fun MetricTile(title: String, quantity: String, unit: String, modifier: Modifier
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, style = FactoryType.meta)
+        Text(title, style = FactoryType.meta.copy(color = titleColor))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             Text(quantity, style = FactoryType.quantity)
             if (unit.isNotBlank()) Text(unit, style = FactoryType.body)
@@ -460,6 +416,7 @@ fun LabeledField(
     hidden: Boolean = false,
     keyboard: KeyboardType = KeyboardType.Text,
     placeholder: String = "",
+    focusRequester: FocusRequester? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = FactoryType.meta)
@@ -488,7 +445,8 @@ fun LabeledField(
                 .clip(RoundedCornerShape(8.dp))
                 .background(SurfaceWhite)
                 .border(1.dp, Line, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         )
     }
 }

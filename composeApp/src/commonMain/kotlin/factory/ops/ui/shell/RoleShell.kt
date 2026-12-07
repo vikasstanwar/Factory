@@ -76,6 +76,7 @@ import factory.ops.ui.production.ProductionToday
 import factory.ops.ui.yarn.YarnScreen
 import factory.ops.domain.yarn.YarnService
 import factory.ops.ui.theme.Action
+import factory.ops.ui.theme.InkMuted
 import factory.ops.ui.theme.Bad
 import factory.ops.ui.theme.Blue
 import factory.ops.ui.theme.FactoryType
@@ -253,6 +254,7 @@ private fun OwnerHome(
         order.dueOn < today && orders.stage(order, orders.jobs(actor, order.id)) != "COMPLETED" && order.status != "CANCELLED"
     }
     val ordersUnit = stringResource(Res.string.unit_orders)
+    val openTitle = stringResource(Res.string.open_orders)
     val tiles = listOf(
         Triple(stringResource(Res.string.open_orders), open.toString(), ordersUnit),
         Triple(stringResource(Res.string.status_production), inProduction.toString(), ordersUnit),
@@ -270,7 +272,13 @@ private fun OwnerHome(
         tiles.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (title, quantity, unit) ->
-                    MetricTile(title, quantity, unit, Modifier.weight(1f))
+                    MetricTile(
+                        title,
+                        quantity,
+                        unit,
+                        Modifier.weight(1f),
+                        titleColor = if (title == openTitle) Action else InkMuted,
+                    )
                 }
             }
         }

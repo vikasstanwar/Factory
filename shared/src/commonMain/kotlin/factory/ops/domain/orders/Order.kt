@@ -235,6 +235,7 @@ interface OrderStore {
     fun findInvoice(orderId: String): OrderInvoice?
     fun insertInvoice(invoice: OrderInvoice)
     fun insertHold(hold: OrderHold)
+    fun noteResume(holdId: String, note: String)
     fun holdsFor(orderId: String): List<OrderHold>
     fun holdReasons(factoryId: String): List<String>
 }
@@ -247,6 +248,7 @@ data class OrderHold(
     val previousStatus: String,
     val heldBy: String,
     val heldOn: String,
+    val resumeNote: String = "",
 )
 
 data class OrderCompletion(
@@ -372,6 +374,8 @@ object OrderMessages {
     const val SPEC_REQUIRED = "Specification is required."
     const val CANNOT_CREATE = "You cannot add an order."
     const val CANNOT_HOLD = "You cannot hold this order."
+    const val CANNOT_RESUME = "You cannot resume this order."
+    const val RESUME_NOTE_REQUIRED = "Enter a justification."
     const val HOLD_REASON_REQUIRED = "Choose a reason."
     const val HOLD_COMMENT_REQUIRED = "Enter a comment."
     const val CANNOT_CONFIRM = "You cannot confirm this order."

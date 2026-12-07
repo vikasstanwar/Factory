@@ -32,7 +32,7 @@
     <string name="switch_role">Switch role</string>
     <string name="reports">Reports</string>
     <string name="overdue_orders">Overdue orders</string>
-    <string name="open_orders">Open orders</string>
+    <string name="open_orders">Open Orders</string>
     <string name="shortages">Material shortages</string>
     <string name="holds">Quality holds</string>
     <string name="hold_orders">Hold orders</string>
@@ -231,6 +231,9 @@
     <string name="invoice_yarn_returned">Returned</string>
     <string name="action_deliver">Deliver</string>
     <string name="action_hold">Hold</string>
+    <string name="action_resume">Resume</string>
+    <string name="resume_prompt">Resume this order</string>
+    <string name="field_resume_note">Resume justification</string>
     <string name="hold_prompt">Hold this order</string>
     <string name="hold_reason_yarn_available">Yarn available</string>
     <string name="hold_reason_waiting">Waiting for yarn</string>

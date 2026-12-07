@@ -14,11 +14,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +70,7 @@ import factory.ops.ui.theme.Ink
 import factory.ops.ui.theme.InkMuted
 import factory.ops.ui.theme.Line
 import factory.ops.ui.theme.SurfaceWhite
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlin.uuid.Uuid
 import org.jetbrains.compose.resources.stringResource
 
@@ -270,7 +277,7 @@ fun YarnScreen(
                     { LabeledField(stringResource(Res.string.field_yarn_count), count, { count = it; error = null }) },
                 )
                 FieldPair(
-                    { LabeledField(stringResource(Res.string.field_yarn_color), color, { color = it; error = null }) },
+                    { YarnColorField(color) { color = it; error = null } },
                     { LabeledField(stringResource(Res.string.field_yarn_quality), quality, { quality = it; error = null }) },
                 )
                 FieldPair(
@@ -631,6 +638,71 @@ private fun OrderList(orders: List<CustomerOrder>, selectedId: String, onSelect:
             }
         }
     }
+}
+
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+private fun YarnColorField(value: String, onValueChange: (String) -> Unit) {
+    var colors by remember { mutableStateOf<List<YarnColor>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        colors = parseYarnColors(Res.readBytes("files/yarn-colors.yaml").decodeToString())
+    }
+    val needle = value.trim()
+    val matches = if (needle.isEmpty()) {
+        emptyList()
+    } else {
+        colors.filter { color ->
+            !color.label.equals(needle, ignoreCase = true) &&
+                (color.label.contains(needle, ignoreCase = true) ||
+                    color.primary.contains(needle, ignoreCase = true) ||
+                    color.name.contains(needle, ignoreCase = true))
+        }
+    }
+    val suggestions = remember { BringIntoViewRequester() }
+    LaunchedEffect(matches) {
+        if (matches.isNotEmpty()) suggestions.bringIntoView()
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LabeledField(stringResource(Res.string.field_yarn_color), value, onValueChange)
+        if (matches.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 192.dp)
+                    .bringIntoViewRequester(suggestions)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, Line, RoundedCornerShape(8.dp)),
+            ) {
+                matches.forEach { color ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(SurfaceWhite)
+                            .clickable { onValueChange(color.label) }
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(swatch(color.hex))
+                                .border(1.dp, Line, RoundedCornerShape(4.dp)),
+                        )
+                        Text(color.label, style = FactoryType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun swatch(hex: String): Color {
+    val rgb = hex.removePrefix("#").toLongOrNull(16) ?: return Color.Transparent
+    return Color(0xFF000000 or rgb)
 }
 
 @Composable

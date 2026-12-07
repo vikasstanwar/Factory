@@ -181,6 +181,23 @@ class OrderService(
         return Outcome.Saved(order.copy(status = "ON_HOLD"))
     }
 
+    fun resume(actor: Actor, orderId: String, justification: String): Outcome<CustomerOrder> {
+        if (!canCreate(actor)) return Outcome.Refused(OrderMessages.CANNOT_RESUME)
+        val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
+        if (order.status != "ON_HOLD") return Outcome.Refused(OrderMessages.CANNOT_RESUME)
+        val hold = orders.holdsFor(orderId).firstOrNull() ?: return Outcome.Refused(OrderMessages.CANNOT_RESUME)
+        val previous = hold.previousStatus.trim()
+        if (previous.isEmpty() || previous == "ON_HOLD" || previous == "CANCELLED" || previous == "COMPLETED" || previous == "CLOSED") {
+            return Outcome.Refused(OrderMessages.CANNOT_RESUME)
+        }
+        val note = justification.trim()
+        if (note.isEmpty()) return Outcome.Refused(OrderMessages.RESUME_NOTE_REQUIRED)
+        orders.noteResume(hold.id, note)
+        orders.updateOrderStatus(order.id, previous)
+        floor.audit(newId(), "ORDER", "RESUME", "ON_HOLD", "$previous — $note", actor.userId, clock())
+        return Outcome.Saved(order.copy(status = previous))
+    }
+
     fun holdFor(actor: Actor, orderId: String): OrderHold? {
         if (requireOrder(actor, orderId) == null) return null
         return orders.holdsFor(orderId).firstOrNull()

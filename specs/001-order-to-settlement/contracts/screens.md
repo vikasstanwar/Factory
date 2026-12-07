@@ -8,7 +8,7 @@ Labels are short, English, and live in string resources. Quantities always show 
 
 ## Sign in
 
-- One card with a 4-digit PIN pad. The fourth digit submits.
+- One card with four PIN boxes. The phone keyboard enters one digit in each. The fourth digit submits.
 - Failure says the sign-in failed and clears the PIN.
 - The seed PIN is not printed on the screen.
 - There is no control that swaps accounts without signing in.

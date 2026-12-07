@@ -201,12 +201,18 @@ class SqlOrderStore(private val database: FactoryDatabase) : OrderStore {
     }
 
     override fun insertHold(hold: OrderHold) {
-        queries.insertOrderHold(hold.id, hold.orderId, hold.reason, hold.comment, hold.previousStatus, hold.heldBy, hold.heldOn)
+        queries.insertOrderHold(
+            hold.id, hold.orderId, hold.reason, hold.comment, hold.previousStatus, hold.heldBy, hold.heldOn, hold.resumeNote,
+        )
+    }
+
+    override fun noteResume(holdId: String, note: String) {
+        queries.noteOrderHoldResume(note, holdId)
     }
 
     override fun holdsFor(orderId: String): List<OrderHold> =
-        queries.holdsForOrder(orderId) { id, order, reason, comment, previous, heldBy, heldOn ->
-            OrderHold(id, order, reason, comment, previous, heldBy, heldOn)
+        queries.holdsForOrder(orderId) { id, order, reason, comment, previous, heldBy, heldOn, resumeNote ->
+            OrderHold(id, order, reason, comment, previous, heldBy, heldOn, resumeNote)
         }.executeAsList()
 
     override fun holdReasons(factoryId: String): List<String> =

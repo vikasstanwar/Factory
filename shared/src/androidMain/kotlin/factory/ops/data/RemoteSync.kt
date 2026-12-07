@@ -103,22 +103,24 @@ class RemoteSync(
     }
 
     private fun copyRemote(remote: PostgresSqlDriver): Boolean {
+        if (outboxPending(sqlite) != 0L) return false
+        val loaded = MIRRORS.map { mirror -> mirror to fetchTable(remote, mirror) }
         var copied = false
         database.transaction {
             if (outboxPending(sqlite) != 0L) rollback()
             MIRRORS.asReversed().forEach { mirror ->
                 sqlite.execute(null, "DELETE FROM ${mirror.table}", 0, null)
             }
-            MIRRORS.forEach { mirror -> copyTable(remote, mirror) }
+            loaded.forEach { (mirror, rows) -> insertRows(mirror, rows) }
             copied = true
         }
         if (copied) Log.i(TAG, "shared tables copied to the phone")
         return copied
     }
 
-    private fun copyTable(remote: PostgresSqlDriver, mirror: Mirror) {
+    private fun fetchTable(remote: PostgresSqlDriver, mirror: Mirror): List<List<Any?>> {
         val names = mirror.columns.joinToString { it.name }
-        val rows = remote.executeQuery(
+        return remote.executeQuery(
             null,
             "SELECT $names FROM ${mirror.table}",
             { cursor ->
@@ -137,6 +139,10 @@ class RemoteSync(
             0,
             null,
         ).value
+    }
+
+    private fun insertRows(mirror: Mirror, rows: List<List<Any?>>) {
+        val names = mirror.columns.joinToString { it.name }
         val marks = mirror.columns.joinToString { "?" }
         val insert = "INSERT INTO ${mirror.table} ($names) VALUES ($marks)"
         rows.forEach { row ->
@@ -196,7 +202,7 @@ class RemoteSync(
             mirror("loom_allocation", text("id"), text("loom_id"), text("ends_at")),
             mirror("worker_loom_assignment", text("id"), text("factory_id"), text("worker_id"), text("loom_id"), text("starts_on"), text("ends_on")),
             mirror("customer_order", text("id"), text("factory_id"), text("party_id"), text("reference"), text("ordered_on"), text("due_on"), text("status"), text("kind"), text("allowed_variance")),
-            mirror("order_hold", text("id"), text("order_id"), text("reason"), text("comment"), text("previous_status"), text("held_by"), text("held_on")),
+            mirror("order_hold", text("id"), text("order_id"), text("reason"), text("comment"), text("previous_status"), text("held_by"), text("held_on"), text("resume_note")),
             mirror("order_line", text("id"), text("order_id"), text("product"), text("quantity"), text("unit"), text("rate_basis"), long("sample_required"), text("spec_version"), bytes("image"), text("rate_amount")),
             mirror("sample_revision", text("id"), text("order_id"), long("revision"), text("status"), text("feedback"), text("evidence")),
             mirror("weaving_job", text("id"), text("factory_id"), text("order_id"), text("loom_id"), text("worker_id"), text("master_user_id"), text("inspector_user_id"), text("starts_on"), text("ends_on"), text("rate_amount"), text("rate_basis")),
