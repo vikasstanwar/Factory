@@ -56,15 +56,21 @@ CREATE TABLE worker_loom_assignment (
     worker_id TEXT NOT NULL REFERENCES party(id),
     loom_id TEXT NOT NULL REFERENCES loom(id),
     starts_on TEXT NOT NULL,
-    ends_on TEXT NOT NULL
+    ends_on TEXT NOT NULL,
+    end_reason TEXT
 );
 
 insertWorkerLoom:
 INSERT INTO worker_loom_assignment(id, factory_id, worker_id, loom_id, starts_on, ends_on)
 VALUES (?, ?, ?, ?, ?, ?);
 
+endWorkerLoom:
+UPDATE worker_loom_assignment
+SET ends_on = ?, end_reason = ?
+WHERE id = ?;
+
 listWorkerLooms:
-SELECT id, factory_id, worker_id, loom_id, starts_on, ends_on
+SELECT id, factory_id, worker_id, loom_id, starts_on, ends_on, end_reason
 FROM worker_loom_assignment
 WHERE factory_id = ?
 ORDER BY starts_on, id;

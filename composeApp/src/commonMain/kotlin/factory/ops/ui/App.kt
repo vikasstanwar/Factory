@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,15 +108,15 @@ private fun SignInScreen(onSignIn: (String) -> SignInResult) {
     ) {
         FactoryMark(stringResource(Res.string.sign_in_title), size = 72.dp)
         Spacer(Modifier.height(16.dp))
-        Text(stringResource(Res.string.sign_in_title), style = FactoryType.screenTitle.copy(color = Blue))
+        PageText(stringResource(Res.string.sign_in_title), style = FactoryType.screenTitle.copy(color = Blue))
         Spacer(Modifier.height(8.dp))
-        Text(
+        PageText(
             stringResource(Res.string.sign_in_subtitle),
             style = FactoryType.meta,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
-        Text(stringResource(Res.string.pin), style = FactoryType.meta)
+        PageText(stringResource(Res.string.pin), style = FactoryType.meta)
         Spacer(Modifier.height(8.dp))
         BasicTextField(
             value = pin,
@@ -164,7 +164,7 @@ private fun SignInScreen(onSignIn: (String) -> SignInResult) {
         )
         if (failed) {
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(Res.string.sign_in_failed), style = FactoryType.meta.copy(color = Bad))
+            PageText(stringResource(Res.string.sign_in_failed), style = FactoryType.meta.copy(color = Bad))
         }
     }
 }

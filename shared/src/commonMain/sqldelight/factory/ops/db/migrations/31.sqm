@@ -1,0 +1,6 @@
+CREATE TABLE party_contact (
+    id TEXT NOT NULL PRIMARY KEY,
+    party_id TEXT NOT NULL REFERENCES party(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL
+);

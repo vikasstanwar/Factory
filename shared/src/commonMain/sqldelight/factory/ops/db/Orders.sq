@@ -132,7 +132,8 @@ CREATE TABLE weaving_job (
     starts_on TEXT NOT NULL,
     ends_on TEXT NOT NULL,
     rate_amount TEXT NOT NULL,
-    rate_basis TEXT NOT NULL
+    rate_basis TEXT NOT NULL,
+    end_reason TEXT
 );
 
 CREATE TABLE worker_rate (
@@ -182,7 +183,8 @@ CREATE TABLE daily_production (
     recorded_by TEXT NOT NULL,
     image BLOB,
     weight TEXT,
-    grams_per_unit TEXT
+    grams_per_unit TEXT,
+    comment TEXT
 );
 
 CREATE TABLE order_shipment (
@@ -198,12 +200,12 @@ INSERT INTO weaving_job(id, factory_id, order_id, loom_id, worker_id, master_use
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 jobById:
-SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis
+SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis, end_reason
 FROM weaving_job
 WHERE id = ?;
 
 jobsForOrder:
-SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis
+SELECT id, factory_id, order_id, loom_id, worker_id, master_user_id, inspector_user_id, starts_on, ends_on, rate_amount, rate_basis, end_reason
 FROM weaving_job
 WHERE order_id = ?
 ORDER BY starts_on, id;
@@ -220,6 +222,11 @@ UPDATE weaving_job
 SET master_user_id = ?, inspector_user_id = ?, rate_amount = ?, rate_basis = ?
 WHERE id = ?;
 
+endJob:
+UPDATE weaving_job
+SET ends_on = ?, end_reason = ?
+WHERE id = ?;
+
 insertRate:
 INSERT INTO worker_rate(id, factory_id, worker_id, effective_on, amount, currency, rate_basis)
 VALUES (?, ?, ?, ?, ?, ?, ?);
@@ -230,11 +237,11 @@ FROM worker_rate
 WHERE factory_id = ? AND worker_id = ?;
 
 insertDailyProduction:
-INSERT INTO daily_production(id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO daily_production(id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit, comment)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 listDailyProduction:
-SELECT id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit
+SELECT id, factory_id, order_id, job_id, worker_id, loom_id, worked_on, quantity, unit, disposition, rate_amount, rate_basis, recorded_by, image, weight, grams_per_unit, comment
 FROM daily_production
 WHERE factory_id = ?
 ORDER BY worked_on DESC, id DESC;

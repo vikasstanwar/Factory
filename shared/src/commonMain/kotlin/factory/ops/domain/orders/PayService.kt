@@ -22,7 +22,7 @@ class PayService(
     private val clock: () -> String = { "2026-12-04T00:00:00Z" },
 ) {
     fun week(actor: Actor, weekStart: String): List<WorkerWeekPay> {
-        if (!canPay(actor) || !floor.hasFactoryAccess(actor.userId, actor.factoryId)) return emptyList()
+        if (!canViewPay(actor) || !floor.hasFactoryAccess(actor.userId, actor.factoryId)) return emptyList()
         if (PayWeek.endOf(weekStart) == null) return emptyList()
         val produced = orders.production(actor).filter { PayWeek.contains(weekStart, it.workedOn) }
         val payments = floor.listWorkerPayments(actor.factoryId).filter { PayWeek.contains(weekStart, it.paidOn) }
@@ -68,6 +68,9 @@ class PayService(
 
     private fun canPay(actor: Actor): Boolean =
         actor.roles.any { it == "OWNER" || it == "ACCOUNTS_PAYROLL" }
+
+    private fun canViewPay(actor: Actor): Boolean =
+        canPay(actor) || actor.roles.contains("PRODUCTION_SUPERVISOR")
 
     private fun positiveAmount(raw: String): String? {
         val value = raw.trim()

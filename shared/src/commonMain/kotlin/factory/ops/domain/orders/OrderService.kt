@@ -166,7 +166,7 @@ class OrderService(
     fun ready(actor: Actor): List<CustomerOrder> = list(actor).filter { stage(it, orders.jobsFor(it.id)) == "OPEN" }
 
     fun hold(actor: Actor, orderId: String, reason: String, comment: String): Outcome<CustomerOrder> {
-        if (!canCreate(actor)) return Outcome.Refused(OrderMessages.CANNOT_HOLD)
+        if (!canHold(actor)) return Outcome.Refused(OrderMessages.CANNOT_HOLD)
         val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
         if (order.status == "ON_HOLD" || order.status == "CANCELLED" || order.status == "COMPLETED" || order.status == "CLOSED") {
             return Outcome.Refused(OrderMessages.CANNOT_HOLD)
@@ -182,7 +182,7 @@ class OrderService(
     }
 
     fun resume(actor: Actor, orderId: String, justification: String): Outcome<CustomerOrder> {
-        if (!canCreate(actor)) return Outcome.Refused(OrderMessages.CANNOT_RESUME)
+        if (!canHold(actor)) return Outcome.Refused(OrderMessages.CANNOT_RESUME)
         val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
         if (order.status != "ON_HOLD") return Outcome.Refused(OrderMessages.CANNOT_RESUME)
         val hold = orders.holdsFor(orderId).firstOrNull() ?: return Outcome.Refused(OrderMessages.CANNOT_RESUME)
@@ -230,23 +230,41 @@ class OrderService(
                 val latest = orders.samplesFor(order.id).maxByOrNull { it.revision }
                 if (latest?.status == "SUBMITTED" || latest?.status == "RESUBMITTED") OrderStep.APPROVE_SAMPLE else OrderStep.SUBMIT_SAMPLE
             }
-            "OPEN" -> if (jobs.isEmpty() || jobs.any { it.rateAmount.isBlank() }) OrderStep.ASSIGN_JOB else OrderStep.ASSIGN_MASTER
+            "OPEN" -> when {
+                canWeave(actor) -> if (jobs.any { it.loomId.isNotBlank() && it.workerId.isNotBlank() }) {
+                    OrderStep.START_PREPARATION
+                } else {
+                    OrderStep.ASSIGN_JOB
+                }
+                jobs.isEmpty() || jobs.any { it.rateAmount.isBlank() } -> OrderStep.ASSIGN_JOB
+                else -> OrderStep.ASSIGN_MASTER
+            }
             "SCHEDULED" -> OrderStep.START_PREPARATION
             "YARN_PREPARATION" -> OrderStep.FINISH_PREPARATION
             "LOOM_SETUP" -> OrderStep.FINISH_SETUP
-            "PRODUCTION" -> OrderStep.COMPLETE
+            "PRODUCTION" -> if (canCreate(actor)) OrderStep.COMPLETE else null
             else -> null
         }
     }
 
     fun advance(actor: Actor, orderId: String, remark: String = ""): Outcome<CustomerOrder> {
-        if (!canCreate(actor)) return Outcome.Refused(OrderMessages.NOT_READY)
+        if (!canCreate(actor) && !canWeave(actor)) return Outcome.Refused(OrderMessages.NOT_READY)
         val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
-        val next = when (stage(order, orders.jobsFor(order.id))) {
+        val jobs = orders.jobsFor(order.id)
+        val next = when (stage(order, jobs)) {
+            "OPEN" -> {
+                if (!canWeave(actor) || jobs.none { it.loomId.isNotBlank() && it.workerId.isNotBlank() }) {
+                    return Outcome.Refused(OrderMessages.NOT_READY)
+                }
+                "YARN_PREPARATION"
+            }
             "SCHEDULED" -> "YARN_PREPARATION"
             "YARN_PREPARATION" -> "LOOM_SETUP"
             "LOOM_SETUP" -> "PRODUCTION"
-            "PRODUCTION" -> "COMPLETED"
+            "PRODUCTION" -> {
+                if (!canCreate(actor)) return Outcome.Refused(OrderMessages.NOT_READY)
+                "COMPLETED"
+            }
             else -> return Outcome.Refused(OrderMessages.NOT_READY)
         }
         val note = remark.trim()
@@ -301,7 +319,7 @@ class OrderService(
         val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
         if (order.status == "SAMPLE_PENDING") return Outcome.Refused(OrderMessages.SAMPLE_REQUIRED)
         val current = stage(order, orders.jobsFor(order.id))
-        if (current != "OPEN" && current != "SCHEDULED") return Outcome.Refused(OrderMessages.NOT_READY)
+        if (!mappingOpen(current)) return Outcome.Refused(OrderMessages.NOT_READY)
         if (orders.outputFor(order.id) != null) return Outcome.Refused(OrderMessages.NOT_READY)
         val start = dateOrNull(startsOn) ?: return Outcome.Refused(OrderMessages.DATE_INVALID)
         val end = dateOrNull(endsOn) ?: return Outcome.Refused(OrderMessages.DATE_INVALID)
@@ -315,17 +333,44 @@ class OrderService(
         if (orders.countJobOverlap(loom.id, start, end) > 0) {
             return Outcome.Refused(FloorMessages.LOOM_DATE_OVERLAP)
         }
-        val rate = when (val rated = acceptedRate(actor, worker.id, amount, basis, start)) {
-            is Outcome.Saved -> rated.value
-            is Outcome.Refused -> return Outcome.Refused(rated.reason)
+        val priced = amount.trim().isNotEmpty()
+        val rate = if (!priced && canWeave(actor)) {
+            null
+        } else {
+            when (val rated = acceptedRate(actor, worker.id, amount, basis, start)) {
+                is Outcome.Saved -> rated.value
+                is Outcome.Refused -> return Outcome.Refused(rated.reason)
+            }
         }
-        val job = WeavingJob(newId(), actor.factoryId, order.id, loom.id, worker.id, null, null, start, end, rate.amount, rate.rateBasis)
+        val job = WeavingJob(
+            newId(), actor.factoryId, order.id, loom.id, worker.id, null, null, start, end,
+            rate?.amount.orEmpty(), rate?.rateBasis.orEmpty(),
+        )
         orders.insertJob(job)
-        orders.insertRate(rate)
+        if (rate != null) orders.insertRate(rate)
         if (current == "SCHEDULED") orders.updateOrderStatus(order.id, "OPEN")
         floor.audit(newId(), "ORDER", "ASSIGN", order.status, "${loom.code} ${worker.name}", actor.userId, clock())
-        floor.audit(newId(), "RATE", "SET", null, rate.amount, actor.userId, clock())
+        if (rate != null) floor.audit(newId(), "RATE", "SET", null, rate.amount, actor.userId, clock())
         return Outcome.Saved(job)
+    }
+
+    fun endMapping(actor: Actor, jobId: String, reason: String): Outcome<WeavingJob> {
+        if (!canPlan(actor)) return Outcome.Refused(OrderMessages.NOT_READY)
+        if (!floor.hasFactoryAccess(actor.userId, actor.factoryId)) return Outcome.Refused(FloorMessages.NO_FACTORY)
+        val job = orders.jobById(jobId) ?: return Outcome.Refused(OrderMessages.NOT_READY)
+        if (job.factoryId != actor.factoryId) return Outcome.Refused(OrderMessages.NOT_READY)
+        val order = requireOrder(actor, job.orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
+        if (!mappingOpen(stage(order, orders.jobsFor(order.id)))) return Outcome.Refused(OrderMessages.NOT_READY)
+        val note = reason.trim()
+        if (note.isEmpty()) return Outcome.Refused(OrderMessages.REASON_REQUIRED)
+        val today = clock().take(10)
+        if (today < job.startsOn) return Outcome.Refused(FloorMessages.DATE_ORDER)
+        if (job.endsOn < today) return Outcome.Refused(FloorMessages.MAPPING_ENDED)
+        if (job.endsOn != today || job.endReason != note) {
+            orders.endJob(job.id, today, note)
+            floor.audit(newId(), "ORDER", "END_MAPPING", job.endsOn, "$today — $note", actor.userId, clock())
+        }
+        return Outcome.Saved(job.copy(endsOn = today, endReason = note))
     }
 
     fun setRate(actor: Actor, orderId: String, amount: String, basis: String, effectiveOn: String): Outcome<WorkerRateCard> {
@@ -392,8 +437,11 @@ class OrderService(
         if (!floor.hasFactoryAccess(actor.userId, actor.factoryId)) return emptyList()
         return list(actor)
             .filter { it.status != "DRAFT" && it.status != "CANCELLED" && it.status != "CLOSED" }
-            .flatMap { orders.jobsFor(it.id) }
-            .filter { it.rateAmount.isNotBlank() }
+            .flatMap { order ->
+                val jobs = orders.jobsFor(order.id)
+                val inProduction = stage(order, jobs) == "PRODUCTION"
+                jobs.filter { it.rateAmount.isNotBlank() || inProduction }
+            }
     }
 
     fun yarnDays(actor: Actor, received: List<Triple<String, String, String>>): List<YarnDay> {
@@ -680,11 +728,12 @@ class OrderService(
         disposition: String,
         image: ByteArray? = null,
         weight: String = "",
+        comment: String = "",
     ): Outcome<DailyProduction> {
         if (!canRecord(actor)) return Outcome.Refused(OrderMessages.CANNOT_RECORD)
         if (!floor.hasFactoryAccess(actor.userId, actor.factoryId)) return Outcome.Refused(FloorMessages.NO_FACTORY)
         val job = orders.jobById(jobId) ?: return Outcome.Refused(OrderMessages.NOT_READY)
-        if (job.factoryId != actor.factoryId || job.rateAmount.isBlank()) return Outcome.Refused(OrderMessages.RATE)
+        if (job.factoryId != actor.factoryId) return Outcome.Refused(OrderMessages.RATE)
         val order = requireOrder(actor, job.orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
         if (stage(order, orders.jobsFor(order.id)) != "PRODUCTION") return Outcome.Refused(OrderMessages.NOT_READY)
         val day = dateOrNull(workedOn) ?: return Outcome.Refused(OrderMessages.DATE_INVALID)
@@ -707,10 +756,18 @@ class OrderService(
             kilos
         }
         val grams = if (storedWeight == null) null else gramsPerUnit(amount, measure, storedWeight)
+        val note = comment.trim()
+        val storedComment = if (result == ProductionResult.GOOD) {
+            null
+        } else if (note.isEmpty()) {
+            return Outcome.Refused(OrderMessages.COMMENT_REQUIRED)
+        } else {
+            note
+        }
         val entry = DailyProduction(
             newId(), actor.factoryId, order.id, job.id, job.workerId, job.loomId, day,
             amount, measure, result, job.rateAmount, job.rateBasis, actor.userId,
-            image?.takeIf { it.isNotEmpty() }, storedWeight, grams,
+            image?.takeIf { it.isNotEmpty() }, storedWeight, grams, storedComment,
         )
         orders.insertProduction(entry)
         floor.audit(newId(), "OUTPUT", "RECORD", null, "${entry.quantity} ${entry.unit}", actor.userId, clock())
@@ -728,7 +785,7 @@ class OrderService(
         released: String,
         unit: String,
     ): Outcome<InspectionEntry> {
-        if (!canPlan(actor) && !actor.roles.contains("QUALITY_INSPECTOR")) return Outcome.Refused(OrderMessages.NOT_READY)
+        if (!canPlan(actor) && !canInspect(actor)) return Outcome.Refused(OrderMessages.NOT_READY)
         val order = requireOrder(actor, orderId) ?: return Outcome.Refused(FloorMessages.NO_FACTORY)
         if (nextStep(actor, orderId) != OrderStep.INSPECT) return Outcome.Refused(OrderMessages.NOT_READY)
         val numbers = listOf(inspected, accepted, held, rejected, rework, released).map { milli(it.ifBlank { "0" }) }
@@ -843,6 +900,8 @@ class OrderService(
     private fun canCreate(actor: Actor): Boolean =
         actor.roles.any { it == "OWNER" || it == "ORDER_COORDINATOR" }
 
+    private fun canHold(actor: Actor): Boolean = canCreate(actor) || canWeave(actor)
+
     private fun canDeliver(actor: Actor): Boolean =
         canCreate(actor) || actor.roles.contains("DISPATCH_CLERK")
 
@@ -850,13 +909,19 @@ class OrderService(
         actor.roles.any { it == "SAMPLE_COORDINATOR" || it == "OWNER" }
 
     private fun canWeave(actor: Actor): Boolean =
-        actor.roles.any { it == "WEAVING_MASTER" }
+        actor.roles.any { it == "WEAVING_MASTER" || it == "PRODUCTION_SUPERVISOR" }
+
+    private fun mappingOpen(stage: String): Boolean =
+        stage == "OPEN" || stage == "SCHEDULED" || stage == "YARN_PREPARATION" || stage == "LOOM_SETUP" || stage == "PRODUCTION"
 
     private fun canPlan(actor: Actor): Boolean =
-        actor.roles.any { it == "OWNER" || it == "ORDER_COORDINATOR" || it == "WEAVING_MASTER" }
+        actor.roles.any { it == "OWNER" || it == "ORDER_COORDINATOR" || it == "WEAVING_MASTER" || it == "PRODUCTION_SUPERVISOR" }
+
+    private fun canInspect(actor: Actor): Boolean =
+        actor.roles.any { it == "QUALITY_INSPECTOR" || it == "PRODUCTION_SUPERVISOR" }
 
     private fun canRecord(actor: Actor): Boolean =
-        actor.roles.any { it == "WEAVING_MASTER" || it == "QUALITY_INSPECTOR" }
+        actor.roles.any { it == "WEAVING_MASTER" || it == "QUALITY_INSPECTOR" || it == "PRODUCTION_SUPERVISOR" }
 
     private fun assignPerson(
         actor: Actor,

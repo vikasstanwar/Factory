@@ -79,6 +79,20 @@ class LoomService(
         return Outcome.Saved(saved)
     }
 
+    fun endAssignment(actor: Actor, assignmentId: String, reason: String): Outcome<WorkerLoomAssignment> {
+        if (!canAssign(actor)) return Outcome.Refused(FloorMessages.CANNOT_ASSIGN)
+        if (!store.hasFactoryAccess(actor.userId, actor.factoryId)) return Outcome.Refused(FloorMessages.NO_FACTORY)
+        val note = reason.trim()
+        if (note.isEmpty()) return Outcome.Refused(FloorMessages.REASON_REQUIRED)
+        val assignment = assignments(actor).firstOrNull { it.id == assignmentId } ?: return Outcome.Refused(FloorMessages.CANNOT_ASSIGN)
+        val today = clock().take(10)
+        if (today < assignment.startsOn) return Outcome.Refused(FloorMessages.DATE_ORDER)
+        if (assignment.endsOn < today) return Outcome.Refused(FloorMessages.MAPPING_ENDED)
+        store.updateWorkerLoomEnd(assignment.id, today, note)
+        store.audit(newId(), "LOOM", "END", assignment.endsOn, "$today $note", actor.userId, clock())
+        return Outcome.Saved(assignment.copy(endsOn = today, endReason = note))
+    }
+
     fun assignmentsForWorker(actor: Actor, workerId: String): List<WorkerLoomAssignment> =
         assignments(actor).filter { it.workerId == workerId }
 
@@ -104,7 +118,7 @@ class LoomService(
         actor.roles.any { it == "OWNER" || it == "FACTORY_ADMIN" }
 
     private fun canAssign(actor: Actor): Boolean =
-        actor.roles.any { it == "OWNER" || it == "FACTORY_ADMIN" || it == "WEAVING_MASTER" }
+        actor.roles.any { it == "OWNER" || it == "FACTORY_ADMIN" || it == "WEAVING_MASTER" || it == "PRODUCTION_SUPERVISOR" }
 
     private fun dateOrNull(raw: String): String? {
         val value = raw.trim()

@@ -1,0 +1,1 @@
+ALTER TABLE worker_loom_assignment ADD COLUMN end_reason TEXT;

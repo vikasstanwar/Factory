@@ -102,6 +102,10 @@ class SqlOrderStore(private val database: FactoryDatabase) : OrderStore {
         queries.updateJob(job.masterUserId, job.inspectorUserId, job.rateAmount, job.rateBasis, job.id)
     }
 
+    override fun endJob(id: String, endsOn: String, reason: String) {
+        queries.endJob(endsOn, reason, id)
+    }
+
     override fun countJobOverlap(loomId: String, startsOn: String, endsOn: String): Long =
         queries.countJobOverlap(loomId, endsOn, startsOn).executeAsOne()
 
@@ -117,13 +121,13 @@ class SqlOrderStore(private val database: FactoryDatabase) : OrderStore {
     override fun insertProduction(entry: DailyProduction) {
         queries.insertDailyProduction(
             entry.id, entry.factoryId, entry.orderId, entry.jobId, entry.workerId, entry.loomId, entry.workedOn,
-            entry.quantity, entry.unit, entry.disposition, entry.rateAmount, entry.rateBasis, entry.recordedBy, entry.image, entry.weight, entry.gramsPerUnit,
+            entry.quantity, entry.unit, entry.disposition, entry.rateAmount, entry.rateBasis, entry.recordedBy, entry.image, entry.weight, entry.gramsPerUnit, entry.comment,
         )
     }
 
     override fun listProduction(factoryId: String): List<DailyProduction> =
-        queries.listDailyProduction(factoryId) { id, factory, order, job, worker, loom, workedOn, quantity, unit, disposition, rate, basis, recordedBy, image, weight, grams ->
-            DailyProduction(id, factory, order, job, worker, loom, workedOn, quantity, unit, disposition, rate, basis, recordedBy, image, weight, grams)
+        queries.listDailyProduction(factoryId) { id, factory, order, job, worker, loom, workedOn, quantity, unit, disposition, rate, basis, recordedBy, image, weight, grams, comment ->
+            DailyProduction(id, factory, order, job, worker, loom, workedOn, quantity, unit, disposition, rate, basis, recordedBy, image, weight, grams, comment)
         }.executeAsList()
 
     override fun outputFor(orderId: String): OutputEntry? =
@@ -231,7 +235,8 @@ private fun toJob(
     endsOn: String,
     rateAmount: String,
     rateBasis: String,
-) = WeavingJob(id, factoryId, orderId, loomId, workerId, masterUserId, inspectorUserId, startsOn, endsOn, rateAmount, rateBasis)
+    endReason: String?,
+) = WeavingJob(id, factoryId, orderId, loomId, workerId, masterUserId, inspectorUserId, startsOn, endsOn, rateAmount, rateBasis, endReason)
 
 private fun toOrder(
     id: String,

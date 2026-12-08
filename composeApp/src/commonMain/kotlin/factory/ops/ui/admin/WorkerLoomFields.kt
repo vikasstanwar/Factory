@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,8 +101,8 @@ fun DateRangeFields(
 @Composable
 private fun DateChoice(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = FactoryType.meta)
-        Text(
+        PageText(label, style = FactoryType.meta)
+        PageText(
             text = value.ifBlank { stringResource(Res.string.date_hint) },
             style = FactoryType.body.copy(color = if (value.isBlank()) InkMuted else Ink),
             modifier = Modifier
@@ -118,6 +119,7 @@ private fun DateChoice(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 fun ChoiceCard(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
@@ -126,8 +128,9 @@ fun ChoiceCard(title: String, subtitle: String, selected: Boolean, onClick: () -
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, style = FactoryType.section.copy(color = if (selected) Action else Ink))
-        if (subtitle.isNotBlank()) Text(subtitle, style = FactoryType.meta)
+        PageText(title, style = FactoryType.section.copy(color = if (selected) Action else Ink))
+        if (subtitle.isNotBlank()) PageText(subtitle, style = FactoryType.meta)
+    }
     }
 }
 

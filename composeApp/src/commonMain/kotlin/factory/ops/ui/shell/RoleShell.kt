@@ -20,17 +20,21 @@ import androidx.compose.foundation.rememberScrollState
 import factory.ops.ui.components.pageScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,7 +75,10 @@ import factory.ops.ui.dispatch.DispatchScreen
 import factory.ops.ui.orders.OrdersScreen
 import factory.ops.ui.orders.PayScreen
 import factory.ops.ui.orders.PartiesScreen
-import factory.ops.ui.production.ProductionScreen
+import factory.ops.ui.production.CollectionHome
+import factory.ops.ui.production.InspectorHold
+import factory.ops.ui.production.InspectorHome
+import factory.ops.ui.production.InspectorProduction
 import factory.ops.ui.production.ProductionToday
 import factory.ops.ui.yarn.YarnScreen
 import factory.ops.domain.yarn.YarnService
@@ -79,6 +86,7 @@ import factory.ops.ui.theme.Action
 import factory.ops.ui.theme.InkMuted
 import factory.ops.ui.theme.Bad
 import factory.ops.ui.theme.Blue
+import factory.ops.ui.theme.contrastColor
 import factory.ops.ui.theme.FactoryType
 import factory.ops.ui.theme.OnAction
 import factory.ops.ui.theme.Hold
@@ -86,7 +94,7 @@ import factory.ops.ui.theme.Line
 import factory.ops.ui.theme.SurfaceWhite
 import org.jetbrains.compose.resources.stringResource
 
-private enum class PageKind { OwnerHome, MasterToday, List, More, Setup, Parties, LoomRegister, Workers, MasterLooms, Orders, Production, Yarn, Pay, Dispatch }
+private enum class PageKind { OwnerHome, MasterToday, InspectorHome, CollectionHome, InspectorHold, List, More, Setup, Parties, LoomRegister, Workers, MasterLooms, Orders, Production, Yarn, Pay, Dispatch, Reports }
 
 private data class ShellTab(
     val label: String,
@@ -111,9 +119,9 @@ fun RoleShell(
     val roles = user.roles.sorted()
     if (roles.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(user.displayName, style = FactoryType.screenTitle)
-            Text(stringResource(Res.string.empty_reason), style = FactoryType.body)
-            Text(
+            PageText(user.displayName, style = FactoryType.screenTitle)
+            PageText(stringResource(Res.string.empty_reason), style = FactoryType.body)
+            PageText(
                 stringResource(Res.string.sign_out),
                 style = FactoryType.section.copy(color = Action),
                 modifier = Modifier.clickable(onClick = onSignOut),
@@ -140,18 +148,20 @@ fun RoleShell(
     }
     val fills = tab.kind == PageKind.Parties || tab.kind == PageKind.LoomRegister ||
         tab.kind == PageKind.Workers || tab.kind == PageKind.MasterLooms || tab.kind == PageKind.Orders ||
-        tab.kind == PageKind.Production || tab.kind == PageKind.Yarn || tab.kind == PageKind.Pay ||
-        tab.kind == PageKind.Dispatch || setup != null
+        tab.kind == PageKind.Production || tab.kind == PageKind.InspectorHome || tab.kind == PageKind.CollectionHome ||
+        tab.kind == PageKind.InspectorHold || tab.kind == PageKind.Yarn || tab.kind == PageKind.Pay ||
+        tab.kind == PageKind.Dispatch || tab.kind == PageKind.Reports || setup != null
 
     val page = setup ?: tab.kind
     val menuPage = page == PageKind.Parties || page == PageKind.LoomRegister ||
-        page == PageKind.Workers || page == PageKind.Pay
+        page == PageKind.Workers || page == PageKind.Pay || page == PageKind.Reports
     var formOpen by remember(role, selected, setup) { mutableStateOf(false) }
     val headerTitle = when (setup) {
         PageKind.Pay -> stringResource(Res.string.tab_payments)
         PageKind.Parties -> stringResource(Res.string.tile_add_party)
         PageKind.LoomRegister -> stringResource(Res.string.tile_add_looms)
         PageKind.Workers -> stringResource(Res.string.tile_add_worker)
+        PageKind.Reports -> stringResource(Res.string.reports)
         else -> tab.label
     }
     FactoryScaffold(
@@ -173,6 +183,7 @@ fun RoleShell(
                     SetupTabs(
                         selected = setup ?: tab.kind,
                         showEarnings = role == "OWNER",
+                        showReports = role == "OWNER",
                         onOpen = { setup = it },
                     )
                 }
@@ -186,7 +197,16 @@ fun RoleShell(
             when (setup ?: tab.kind) {
                 PageKind.OwnerHome -> OwnerHome(orders, parties, looms, actor)
                 PageKind.MasterToday -> MasterToday(orders, parties, looms, actor)
-                PageKind.Production -> ProductionScreen(
+                PageKind.InspectorHome -> InspectorHome(
+                    orders, parties, looms, actor, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
+                PageKind.CollectionHome -> CollectionHome(
+                    orders, parties, looms, actor, Modifier.weight(1f),
+                    onForm = { open -> if (open != formOpen) formOpen = open },
+                )
+                PageKind.InspectorHold -> InspectorHold(orders, parties, actor, Modifier.weight(1f))
+                PageKind.Production -> InspectorProduction(
                     orders, parties, looms, actor, Modifier.weight(1f),
                     onForm = { open -> if (open != formOpen) formOpen = open },
                 )
@@ -196,18 +216,24 @@ fun RoleShell(
                 )
                 PageKind.Setup -> SetupTiles(parties, looms, orders, pay, actor, onOpen = { setup = it })
                 PageKind.Parties -> PartiesScreen(parties, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
-                PageKind.LoomRegister -> LoomsScreen(looms, parties, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
+                PageKind.LoomRegister -> LoomsScreen(looms, parties, orders, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
                 PageKind.Workers -> WorkersScreen(parties, looms, orders, actor, canEdit = role == "OWNER" || role == "FACTORY_ADMIN", modifier = Modifier.weight(1f))
                 PageKind.MasterLooms -> LoomBoardScreen(looms, parties, orders, actor, modifier = Modifier.weight(1f))
                 PageKind.Orders -> OrdersScreen(
                     orders, parties, looms, yarn, actor, tab.orderMode, Modifier.weight(1f),
                     onForm = { open -> if (open != formOpen) formOpen = open },
+                    showRates = role != "WEAVING_MASTER" && role != "PRODUCTION_SUPERVISOR",
+                    showWorkerPay = role == "PRODUCTION_SUPERVISOR",
                 )
-                PageKind.Pay -> PayScreen(orders, parties, pay, actor, Modifier.weight(1f))
+                PageKind.Pay -> PayScreen(
+                    orders, parties, pay, actor, Modifier.weight(1f),
+                    canRecord = role != "PRODUCTION_SUPERVISOR",
+                )
                 PageKind.Dispatch -> DispatchScreen(
                     orders, parties, actor, Modifier.weight(1f),
                     onForm = { open -> if (open != formOpen) formOpen = open },
                 )
+                PageKind.Reports -> ReportsPage()
                 PageKind.More -> MorePage(
                     displayName = user.displayName,
                     roles = roles,
@@ -290,14 +316,14 @@ private fun OwnerHome(
             loom to looms.assignmentsForLoom(actor, loom.id).filter { it.startsOn <= today && today <= it.endsOn }
         }.filter { it.second.isNotEmpty() }
         if (assigned.isEmpty()) {
-            Text(stringResource(Res.string.empty_looms), style = FactoryType.body)
+            PageText(stringResource(Res.string.empty_looms), style = FactoryType.body)
         }
         assigned.forEach { (loom, covering) ->
-            Text(loom.code, style = FactoryType.section)
-            Text(loom.loomType, style = FactoryType.meta)
+            PageText(loom.code, style = FactoryType.section)
+            PageText(loom.loomType, style = FactoryType.meta)
             covering.forEach { assignment ->
                 val worker = workers.firstOrNull { it.id == assignment.workerId }
-                Text("${worker?.name.orEmpty()} · ${assignment.startsOn} – ${assignment.endsOn}", style = FactoryType.body)
+                PageText("${worker?.name.orEmpty()} · ${assignment.startsOn} – ${assignment.endsOn}", style = FactoryType.body)
             }
         }
     }
@@ -311,24 +337,24 @@ private fun ScheduledDeliveries(orders: OrderService, parties: PartyService, act
         .filter { orders.stage(it, orders.jobs(actor, it.id)) != "COMPLETED" && it.status != "CANCELLED" }
         .sortedBy { it.dueOn }
     val customers = parties.list(actor, "CUSTOMER")
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
             .raisedCard(),
     ) {
-        Text(
+        PageText(
             stringResource(Res.string.section_scheduled_deliveries),
             Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             style = FactoryType.section,
         )
         if (scheduled.isEmpty()) {
-            Text(
+            PageText(
                 stringResource(Res.string.empty_scheduled_deliveries),
                 Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 style = FactoryType.body,
             )
-            return
-        }
+        } else {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         DeliveryRow(
             stringResource(Res.string.field_order),
@@ -351,6 +377,8 @@ private fun ScheduledDeliveries(orders: OrderService, parties: PartyService, act
                     overdue = order.dueOn < today && order.status != "DRAFT",
                 )
             }
+        }
+    }
     }
 }
 
@@ -372,13 +400,13 @@ private fun DeliveryRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1.15f)) {
-            Text(order, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            PageText(order, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             if (!header && party.isNotBlank()) {
-                Text(party, style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                PageText(party, style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             }
         }
-        Text(product, Modifier.weight(1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
+        PageText(product, Modifier.weight(1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(
             due,
             Modifier.width(72.dp),
             style = detail.copy(color = if (overdue) Hold else detail.color),
@@ -386,7 +414,7 @@ private fun DeliveryRow(
             overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
-        Text(quantity, Modifier.width(64.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(quantity, Modifier.width(64.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
     }
 }
 
@@ -411,13 +439,13 @@ private fun MasterToday(
     val shown = orders.ready(actor).let { if (started >= 0) it else emptyList() }
     SectionCard(stringResource(Res.string.ready_orders)) {
         if (shown.isEmpty()) {
-            Text(stringResource(Res.string.no_ready_order), style = FactoryType.body)
+            PageText(stringResource(Res.string.no_ready_order), style = FactoryType.body)
         }
         shown.forEach { order ->
             val line = orders.line(actor, order.id)
-            Text(order.reference, style = FactoryType.section)
-            Text("${line?.product.orEmpty()} ${line?.quantity.orEmpty()} ${line?.unit.orEmpty()}".trim(), style = FactoryType.meta)
-            Text(
+            PageText(order.reference, style = FactoryType.section)
+            PageText("${line?.product.orEmpty()} ${line?.quantity.orEmpty()} ${line?.unit.orEmpty()}".trim(), style = FactoryType.meta)
+            PageText(
                 stringResource(Res.string.action_start_weaving),
                 style = FactoryType.section.copy(color = Action),
                 modifier = Modifier.clickable {
@@ -429,17 +457,17 @@ private fun MasterToday(
             )
         }
         if (error != null) {
-            Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+            PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
         }
     }
     SectionCard(stringResource(Res.string.tab_looms)) {
-        Text(stringResource(Res.string.empty_looms), style = FactoryType.body)
+        PageText(stringResource(Res.string.empty_looms), style = FactoryType.body)
     }
     ProductionToday(orders, parties, looms, actor, started)
 }
 
 @Composable
-private fun SetupTabs(selected: PageKind, showEarnings: Boolean, onOpen: (PageKind) -> Unit) {
+private fun SetupTabs(selected: PageKind, showEarnings: Boolean, showReports: Boolean, onOpen: (PageKind) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -459,6 +487,24 @@ private fun SetupTabs(selected: PageKind, showEarnings: Boolean, onOpen: (PageKi
                 onOpen(PageKind.Pay)
             }
         }
+        if (showReports) {
+            SetupTab(stringResource(Res.string.reports), Icons.Outlined.BarChart, selected == PageKind.Reports) {
+                onOpen(PageKind.Reports)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportsPage() {
+    listOf(
+        Res.string.report_orders,
+        Res.string.report_yarn,
+        Res.string.report_output,
+    ).forEach { report ->
+        SectionCard(stringResource(report)) {
+            PageText(stringResource(Res.string.empty_reports), style = FactoryType.meta)
+        }
     }
 }
 
@@ -468,14 +514,14 @@ private fun SetupTab(label: String, icon: ImageVector, selected: Boolean, onClic
     Row(
         Modifier
             .clip(shape)
-            .then(if (selected) Modifier.border(1.dp, OnAction, shape) else Modifier)
+            .then(if (selected) Modifier.border(1.dp, Blue.contrastColor(), shape) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = OnAction, modifier = Modifier.size(18.dp))
-        Text(label, style = FactoryType.meta.copy(color = OnAction), maxLines = 1)
+        Icon(icon, contentDescription = null, tint = Blue.contrastColor(), modifier = Modifier.size(18.dp))
+        PageText(label, style = FactoryType.meta.copy(color = Blue.contrastColor()), maxLines = 1)
     }
 }
 
@@ -524,9 +570,9 @@ private fun ShellHeader(title: String, name: String, role: String) {
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        PageText(
             title,
-            style = FactoryType.screenTitle.copy(color = OnAction),
+            style = FactoryType.screenTitle.copy(color = Blue.contrastColor()),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -538,15 +584,15 @@ private fun ShellHeader(title: String, name: String, role: String) {
             ink = Blue,
         )
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(
+            PageText(
                 name,
-                style = FactoryType.section.copy(color = OnAction),
+                style = FactoryType.section.copy(color = Blue.contrastColor()),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            PageText(
                 role,
-                style = FactoryType.caption.copy(color = OnAction),
+                style = FactoryType.caption.copy(color = Blue.contrastColor()),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -569,9 +615,9 @@ private fun MorePage(
     onOpen: (PageKind) -> Unit,
 ) {
     SectionCard(stringResource(Res.string.profile)) {
-        Text(displayName, style = FactoryType.section)
-        Text(roleLabel(active), style = FactoryType.meta)
-        Text(
+        PageText(displayName, style = FactoryType.section)
+        PageText(roleLabel(active), style = FactoryType.meta)
+        PageText(
             stringResource(Res.string.sign_out),
             style = FactoryType.section.copy(color = Action),
             modifier = Modifier.clickable(onClick = onSignOut).padding(top = 4.dp),
@@ -581,24 +627,25 @@ private fun MorePage(
         val names = roleNames()
         val unknown = stringResource(Res.string.role_unknown)
         val labels = roles.map { names[it] ?: unknown }
-        Text(stringResource(Res.string.switch_role), style = FactoryType.section)
+        PageText(stringResource(Res.string.switch_role), style = FactoryType.section)
         FilterChips(labels, names[active] ?: unknown, onSelect = { label ->
             val index = labels.indexOf(label)
             if (index >= 0) onRole(roles[index])
         })
     }
+    if (active == "PRODUCTION_SUPERVISOR") {
+        val weekStart = PayWeek.startOf(orders.today(actor)).orEmpty()
+        val rows = pay.week(actor, weekStart)
+        val payable = orders.amountTotal(rows.map { it.payable })
+        val paid = orders.amountTotal(rows.map { it.paid })
+        MenuTile(
+            stringResource(Res.string.report_earnings),
+            Modifier.fillMaxWidth(),
+            "${stringResource(Res.string.field_payable)} $payable\n${stringResource(Res.string.field_paid)} $paid",
+        ) { onOpen(PageKind.Pay) }
+    }
     if (active == "OWNER") {
         SetupTiles(parties, looms, orders, pay, actor, onOpen, showEarnings = true)
-        Text(stringResource(Res.string.reports), style = FactoryType.section)
-        listOf(
-            Res.string.report_orders,
-            Res.string.report_yarn,
-            Res.string.report_output,
-        ).forEach { report ->
-            SectionCard(stringResource(report)) {
-                Text(stringResource(Res.string.empty_reports), style = FactoryType.meta)
-            }
-        }
     }
 }
 
@@ -610,7 +657,7 @@ private fun roleNames(): Map<String, String> = mapOf(
     "PROCUREMENT" to stringResource(Res.string.role_procurement),
     "STOREKEEPER" to stringResource(Res.string.role_storekeeper),
     "PROCESSING_COORDINATOR" to stringResource(Res.string.role_processing),
-    "PREPARATION_SUPERVISOR" to stringResource(Res.string.role_preparation),
+    "PRODUCTION_SUPERVISOR" to stringResource(Res.string.role_preparation),
     "WEAVING_MASTER" to stringResource(Res.string.role_master),
     "WORKER" to stringResource(Res.string.role_worker),
     "QUALITY_INSPECTOR" to stringResource(Res.string.role_inspector),
@@ -635,13 +682,12 @@ private fun tabsFor(role: String): List<ShellTab> {
             home,
             ShellTab(stringResource(Res.string.tab_orders), Icons.Outlined.List, PageKind.Orders),
             ShellTab(stringResource(Res.string.tab_yarn), Icons.Outlined.ShoppingCart, PageKind.Yarn),
-            ShellTab(stringResource(Res.string.tab_dispatch), Icons.Outlined.Info, PageKind.Dispatch),
+            ShellTab(stringResource(Res.string.tab_dispatch), Icons.Outlined.LocalShipping, PageKind.Dispatch),
             more,
         )
         "WEAVING_MASTER" -> listOf(
-            ShellTab(stringResource(Res.string.tab_today), Icons.Outlined.DateRange, PageKind.MasterToday),
+            ShellTab(stringResource(Res.string.tab_orders), Icons.Outlined.List, PageKind.Orders),
             ShellTab(stringResource(Res.string.tab_looms), Icons.Outlined.List, PageKind.MasterLooms),
-            ShellTab(stringResource(Res.string.tab_output), Icons.Outlined.Edit, PageKind.Production),
             ShellTab(stringResource(Res.string.tab_yarn), Icons.Outlined.ShoppingCart, PageKind.Yarn),
             more,
         )
@@ -671,14 +717,17 @@ private fun tabsFor(role: String): List<ShellTab> {
             list(stringResource(Res.string.tab_outstanding), Icons.Outlined.Info, stringResource(Res.string.empty_outstanding), stringResource(Res.string.action_open_order)),
             more,
         )
-        "PREPARATION_SUPERVISOR" -> listOf(
-            list(stringResource(Res.string.tab_beams), Icons.Outlined.List, stringResource(Res.string.empty_beams), stringResource(Res.string.action_confirm)),
-            list(stringResource(Res.string.tab_jobs), Icons.Outlined.Edit, stringResource(Res.string.empty_jobs), stringResource(Res.string.action_confirm)),
+        "PRODUCTION_SUPERVISOR" -> listOf(
+            ShellTab(stringResource(Res.string.tab_home), Icons.Outlined.Home, PageKind.CollectionHome),
+            ShellTab(stringResource(Res.string.tab_orders), Icons.Outlined.List, PageKind.Orders),
+            ShellTab(stringResource(Res.string.tab_looms), Icons.Outlined.List, PageKind.MasterLooms),
+            ShellTab(stringResource(Res.string.tab_yarn), Icons.Outlined.ShoppingCart, PageKind.Yarn),
             more,
         )
         "QUALITY_INSPECTOR" -> listOf(
+            ShellTab(stringResource(Res.string.tab_home), Icons.Outlined.Home, PageKind.InspectorHome),
             ShellTab(stringResource(Res.string.tab_production), Icons.Outlined.Edit, PageKind.Production),
-            list(stringResource(Res.string.tab_holds), Icons.Outlined.Info, stringResource(Res.string.empty_holds), stringResource(Res.string.action_open_order)),
+            ShellTab(stringResource(Res.string.tab_hold), Icons.Outlined.Pause, PageKind.InspectorHold),
             more,
         )
         "FINISHING_OPERATOR" -> listOf(
@@ -687,7 +736,7 @@ private fun tabsFor(role: String): List<ShellTab> {
             more,
         )
         "DISPATCH_CLERK" -> listOf(
-            ShellTab(stringResource(Res.string.tab_to_ship), Icons.Outlined.Info, PageKind.Dispatch),
+            ShellTab(stringResource(Res.string.tab_to_ship), Icons.Outlined.LocalShipping, PageKind.Dispatch),
             ShellTab(stringResource(Res.string.tab_shipments), Icons.Outlined.List, PageKind.Dispatch),
             more,
         )

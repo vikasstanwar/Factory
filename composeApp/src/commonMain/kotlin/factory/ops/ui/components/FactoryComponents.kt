@@ -30,12 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +46,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import factory.ops.ui.theme.Action
 import factory.ops.ui.theme.Blue
+import factory.ops.ui.theme.contrastColor
 import factory.ops.ui.theme.Chip
 import factory.ops.ui.theme.FactoryType
 import factory.ops.ui.theme.Hold
@@ -72,6 +78,59 @@ enum class BlueBand { Split, ThroughMenu }
 class PageScroll(val state: ScrollState, val band: Dp)
 
 val LocalPageScroll = compositionLocalOf<PageScroll?> { null }
+
+enum class PageGround { Surface, Band }
+
+class BandFrame(
+    val viewportTopPx: Float,
+    val bandHeightPx: Float,
+    val scrollPx: Int,
+    val contrast: Color,
+)
+
+val LocalPageGround = compositionLocalOf { PageGround.Surface }
+
+val LocalBandFrame = compositionLocalOf<BandFrame?> { null }
+
+@Composable
+fun OnSurface(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPageGround provides PageGround.Surface, content = content)
+}
+
+@Composable
+fun PageText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = FactoryType.body,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val ground = LocalPageGround.current
+    val frame = LocalBandFrame.current
+    var topPx by remember { mutableFloatStateOf(Float.NaN) }
+    var heightPx by remember { mutableIntStateOf(0) }
+    val onBand = ground == PageGround.Band && frame != null && frame.bandHeightPx > 0f && run {
+        if (topPx.isNaN()) return@run true
+        val yInContent = topPx - frame.viewportTopPx + frame.scrollPx
+        yInContent < frame.bandHeightPx && yInContent + heightPx > 0f
+    }
+    val bandColor = if (onBand && frame != null) frame.contrast else null
+    androidx.compose.material3.Text(
+        text = text,
+        modifier = modifier.onGloballyPositioned { coords ->
+            val top = coords.positionInRoot().y
+            if (top != topPx) topPx = top
+            if (coords.size.height != heightPx) heightPx = coords.size.height
+        },
+        style = if (bandColor != null) style.copy(color = bandColor) else style,
+        textAlign = textAlign,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+    )
+}
 
 @Composable
 fun Modifier.pageScroll(): Modifier {
@@ -105,6 +164,7 @@ fun FactoryScaffold(
     val density = LocalDensity.current
     val pageScroll = remember(scrollKey) { ScrollState(0) }
     val headerPx = remember(scrollKey) { mutableIntStateOf(0) }
+    val contentTopPx = remember(scrollKey) { mutableFloatStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxSize().background(SurfaceWhite).imePadding()) {
         val contentBluePx = with(density) {
             ((maxHeight * 0.40f).toPx() - headerPx.intValue).coerceAtLeast(0f)
@@ -125,7 +185,11 @@ fun FactoryScaffold(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clipToBounds(),
+                    .clipToBounds()
+                    .onGloballyPositioned {
+                        val top = it.positionInRoot().y
+                        if (contentTopPx.floatValue != top) contentTopPx.floatValue = top
+                    },
             ) {
                 if (!throughMenu && contentBluePx > 0f) {
                     Box(
@@ -141,6 +205,13 @@ fun FactoryScaffold(
                         pageScroll,
                         if (throughMenu) 0.dp else with(density) { contentBluePx.toDp() },
                     ),
+                    LocalPageGround provides if (throughMenu) PageGround.Surface else PageGround.Band,
+                    LocalBandFrame provides BandFrame(
+                        contentTopPx.floatValue,
+                        if (throughMenu) 0f else contentBluePx,
+                        pageScroll.value,
+                        Blue.contrastColor(),
+                    ),
                 ) {
                     Column(
                         Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp),
@@ -151,7 +222,7 @@ fun FactoryScaffold(
             if (stickyLabel != null) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     if (!stickyReason.isNullOrBlank()) {
-                        Text(stickyReason, style = FactoryType.meta, modifier = Modifier.padding(bottom = 8.dp))
+                        PageText(stickyReason, style = FactoryType.meta, modifier = Modifier.padding(bottom = 8.dp))
                     }
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                         PillButton(stickyLabel, Action, stickyEnabled) { if (stickyEnabled) onSticky?.invoke() }
@@ -173,7 +244,7 @@ fun FactoryScaffold(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-                        Text(label, style = FactoryType.caption.copy(color = tint), maxLines = 1)
+                        PageText(label, style = FactoryType.caption.copy(color = tint), maxLines = 1)
                     }
                 }
             }
@@ -183,6 +254,7 @@ fun FactoryScaffold(
 
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    OnSurface {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -198,16 +270,18 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) {
-                    Text(placeholder, style = FactoryType.meta)
+                    PageText(placeholder, style = FactoryType.meta)
                 }
                 inner()
             }
         },
     )
+    }
 }
 
 @Composable
 fun FilterChips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
+    OnSurface {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,7 +289,7 @@ fun FilterChips(labels: List<String>, selected: String, onSelect: (String) -> Un
         labels.forEach { label ->
             val active = label == selected
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                Text(
+                PageText(
                     text = label,
                     style = FactoryType.meta.copy(color = if (active) OnAction else Ink, fontWeight = FontWeight.SemiBold),
                     modifier = Modifier
@@ -226,6 +300,7 @@ fun FilterChips(labels: List<String>, selected: String, onSelect: (String) -> Un
                 )
             }
         }
+    }
     }
 }
 
@@ -240,6 +315,7 @@ fun RecordCard(
     onClick: () -> Unit,
     tag: String = "",
     tagTone: StatusTone = StatusTone.Muted,
+    tags: List<Pair<String, StatusTone>> = emptyList(),
 ) {
     val statusColor = when (tone) {
         StatusTone.Good -> factory.ops.ui.theme.Good
@@ -247,6 +323,7 @@ fun RecordCard(
         StatusTone.Bad -> factory.ops.ui.theme.Bad
         StatusTone.Muted -> InkMuted
     }
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
@@ -255,51 +332,66 @@ fun RecordCard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(reference, style = FactoryType.section)
-            Text(status, style = FactoryType.meta.copy(color = statusColor))
+        val chips = buildList {
+            if (tag.isNotBlank()) add(tag to tagTone)
+            addAll(tags)
         }
-        if (party.isNotBlank()) {
-            Text(party, style = FactoryType.meta)
-        }
-        if (tag.isNotBlank()) {
-            val tagColor = when (tagTone) {
-                StatusTone.Good -> factory.ops.ui.theme.Good
-                StatusTone.Hold -> Hold
-                StatusTone.Bad -> factory.ops.ui.theme.Bad
-                StatusTone.Muted -> InkMuted
-            }
-            Text(
-                tag,
-                style = FactoryType.caption.copy(color = tagColor),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Chip)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-        if (quantity.isNotBlank()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                Text(quantity, style = FactoryType.quantity)
-                if (unit.isNotBlank()) {
-                    Text(unit, style = FactoryType.body)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PageText(reference, style = FactoryType.section, modifier = Modifier.weight(1f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageText(status, style = FactoryType.meta.copy(color = statusColor))
+                chips.forEach { (label, chipTone) ->
+                    val tagColor = when (chipTone) {
+                        StatusTone.Good -> factory.ops.ui.theme.Good
+                        StatusTone.Hold -> Hold
+                        StatusTone.Bad -> factory.ops.ui.theme.Bad
+                        StatusTone.Muted -> InkMuted
+                    }
+                    PageText(
+                        label,
+                        style = FactoryType.caption.copy(color = tagColor),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Chip)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
                 }
             }
         }
+        if (party.isNotBlank()) {
+            PageText(party, style = FactoryType.meta)
+        }
+        if (quantity.isNotBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                PageText(quantity, style = FactoryType.quantity)
+                if (unit.isNotBlank()) {
+                    PageText(unit, style = FactoryType.body)
+                }
+            }
+        }
+    }
     }
 }
 
 @Composable
 fun EmptyState(message: String, action: String, reason: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(message, style = FactoryType.body)
-        Text(action, style = FactoryType.section.copy(color = InkMuted))
-        Text(reason, style = FactoryType.meta)
+        PageText(message, style = FactoryType.body)
+        PageText(action, style = FactoryType.section.copy(color = InkMuted))
+        PageText(reason, style = FactoryType.meta)
     }
 }
 
 @Composable
 fun SectionCard(title: String, body: @Composable ColumnScope.() -> Unit) {
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
@@ -307,13 +399,15 @@ fun SectionCard(title: String, body: @Composable ColumnScope.() -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, style = FactoryType.section)
+        PageText(title, style = FactoryType.section)
         body()
+    }
     }
 }
 
 @Composable
 fun MenuTile(title: String, modifier: Modifier = Modifier, subtitle: String = "", onClick: () -> Unit) {
+    OnSurface {
     Column(
         modifier
             .heightIn(min = 96.dp)
@@ -322,15 +416,17 @@ fun MenuTile(title: String, modifier: Modifier = Modifier, subtitle: String = ""
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, style = FactoryType.section)
-        if (subtitle.isNotBlank()) Text(subtitle, style = FactoryType.meta)
+        PageText(title, style = FactoryType.section)
+        if (subtitle.isNotBlank()) PageText(subtitle, style = FactoryType.meta)
+    }
     }
 }
 
 @Composable
 fun PillButton(label: String, color: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    OnSurface {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Text(
+        PageText(
             text = label,
             style = FactoryType.meta.copy(
                 color = if (enabled) OnAction else InkMuted,
@@ -343,6 +439,7 @@ fun PillButton(label: String, color: Color, enabled: Boolean = true, onClick: ()
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
+    }
 }
 
 @Composable
@@ -353,7 +450,8 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Text(
+    OnSurface {
+    PageText(
         text = label,
         textAlign = TextAlign.Center,
         style = FactoryType.body.copy(
@@ -367,6 +465,7 @@ fun ActionButton(
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     )
+    }
 }
 
 @Composable
@@ -384,6 +483,7 @@ fun MetricTile(
     modifier: Modifier = Modifier,
     titleColor: Color = InkMuted,
 ) {
+    OnSurface {
     Column(
         modifier
             .heightIn(min = 96.dp)
@@ -391,11 +491,12 @@ fun MetricTile(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, style = FactoryType.meta.copy(color = titleColor))
+        PageText(title, style = FactoryType.meta.copy(color = titleColor))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-            Text(quantity, style = FactoryType.quantity)
-            if (unit.isNotBlank()) Text(unit, style = FactoryType.body)
+            PageText(quantity, style = FactoryType.quantity)
+            if (unit.isNotBlank()) PageText(unit, style = FactoryType.body)
         }
+    }
     }
 }
 
@@ -403,8 +504,8 @@ fun MetricTile(
 fun DetailLine(label: String, value: String?) {
     if (value.isNullOrBlank()) return
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = FactoryType.meta)
-        Text(value, style = FactoryType.body)
+        PageText(label, style = FactoryType.meta)
+        PageText(value, style = FactoryType.body)
     }
 }
 
@@ -419,7 +520,8 @@ fun LabeledField(
     focusRequester: FocusRequester? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = FactoryType.meta)
+        PageText(label, style = FactoryType.meta)
+        OnSurface {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -429,7 +531,7 @@ fun LabeledField(
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(placeholder, style = FactoryType.meta)
+                        PageText(placeholder, style = FactoryType.meta)
                     }
                     inner()
                 }
@@ -448,5 +550,85 @@ fun LabeledField(
                 .padding(horizontal = 12.dp, vertical = 14.dp)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         )
+        }
     }
 }
+
+@Composable
+fun DropdownField(
+    label: String,
+    open: Boolean,
+    onOpen: () -> Unit,
+    placeholder: String,
+    empty: String,
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PageText(label, style = FactoryType.meta)
+        OptionMenu(open, onOpen, placeholder, empty, options, selectedId, onSelect)
+    }
+}
+
+@Composable
+fun OptionMenu(
+    open: Boolean,
+    onOpen: () -> Unit,
+    placeholder: String,
+    empty: String,
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    val selected = options.firstOrNull { it.first == selectedId }?.second
+    OnSurface {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceWhite)
+                    .border(1.dp, Line, RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpen)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageText(
+                    selected ?: placeholder,
+                    style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (open) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, Line, RoundedCornerShape(8.dp)),
+                ) {
+                    if (options.isEmpty()) {
+                        PageText(empty, Modifier.padding(12.dp), style = FactoryType.body)
+                    }
+                    options.forEach { (id, option) ->
+                        val chosen = id == selectedId
+                        PageText(
+                            option,
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .background(if (chosen) Chip else SurfaceWhite)
+                                .clickable {
+                                    onSelect(id)
+                                    onOpen()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            style = FactoryType.body.copy(color = if (chosen) Action else Ink),
+                        )
+                    }
+                }
+            }
+        }
+    }
+

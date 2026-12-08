@@ -110,6 +110,9 @@ private class YarnFloor : FloorStore {
         val index = parties.indexOfFirst { it.id == id }
         parties[index] = parties[index].copy(status = status)
     }
+    override fun updateParty(party: PartyRecord) = Unit
+    override fun listContacts(partyId: String) = emptyList<factory.ops.domain.catalog.PartyContact>()
+    override fun replaceContacts(partyId: String, contacts: List<factory.ops.domain.catalog.PartyContact>) = Unit
     override fun findLoomByCode(factoryId: String, code: String): LoomRecord? = null
     override fun findLoom(id: String): LoomRecord? = null
     override fun listLooms(factoryId: String): List<LoomRecord> = emptyList()
@@ -118,6 +121,7 @@ private class YarnFloor : FloorStore {
     override fun insertAllocation(id: String, loomId: String, endsAt: String?) = Unit
     override fun hasOpenAllocation(loomId: String, now: String) = false
     override fun insertWorkerLoom(assignment: WorkerLoomAssignment) = Unit
+    override fun updateWorkerLoomEnd(id: String, endsOn: String, reason: String) = Unit
     override fun listWorkerLooms(factoryId: String): List<WorkerLoomAssignment> = emptyList()
     override fun listWorkerPayments(factoryId: String): List<WorkerPayment> = emptyList()
     override fun findWorkerPayment(factoryId: String, key: String): WorkerPayment? = null

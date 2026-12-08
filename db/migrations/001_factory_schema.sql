@@ -91,6 +91,13 @@ CREATE TABLE IF NOT EXISTS factory.party (
 
 CREATE UNIQUE INDEX IF NOT EXISTS party_name ON factory.party (factory_id, kind, name);
 
+CREATE TABLE IF NOT EXISTS factory.party_contact (
+    id TEXT PRIMARY KEY,
+    party_id TEXT NOT NULL REFERENCES factory.party(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS factory.loom (
     id TEXT PRIMARY KEY,
     factory_id TEXT NOT NULL REFERENCES factory.factory(id),
@@ -115,7 +122,8 @@ CREATE TABLE IF NOT EXISTS factory.worker_loom_assignment (
     worker_id TEXT NOT NULL REFERENCES factory.party(id),
     loom_id TEXT NOT NULL REFERENCES factory.loom(id),
     starts_on TEXT NOT NULL,
-    ends_on TEXT NOT NULL
+    ends_on TEXT NOT NULL,
+    end_reason TEXT
 );
 
 -- Specification catalog. An approved row is not edited. A new approval supersedes it.
@@ -339,7 +347,8 @@ CREATE TABLE IF NOT EXISTS factory.weaving_job (
     starts_on TEXT NOT NULL,
     ends_on TEXT NOT NULL,
     rate_amount TEXT NOT NULL,
-    rate_basis TEXT NOT NULL
+    rate_basis TEXT NOT NULL,
+    end_reason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS factory.worker_rate (
@@ -389,7 +398,8 @@ CREATE TABLE IF NOT EXISTS factory.daily_production (
     recorded_by TEXT NOT NULL,
     image BYTEA,
     weight TEXT,
-    grams_per_unit TEXT
+    grams_per_unit TEXT,
+    comment TEXT
 );
 
 -- WF-06 dispatch and the customer bill --------------------------------------

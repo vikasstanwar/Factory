@@ -33,7 +33,7 @@
 | Procurement | Yarn POs and supplier terms | Purchasing within configured limits | Assigned factories |
 | Storekeeper | Receipts, lots, issues, returns | Cannot approve own stock adjustments | Assigned stores |
 | External processing coordinator | Dyeing/preparation send and return | Vendor quantity reconciliation | Assigned jobs |
-| Warping/preparation supervisor | Warping/beam and preparation jobs | Preparation completion | Assigned factory |
+| Production supervisor | The weaving master's floor work and the quality inspector's production collection | Either role when that person is absent | Assigned factory |
 | Weaving master/supervisor | Jobs, loom allocation, worker assignment, production review | Daily output confirmation/corrections | Assigned factory |
 | Artisan/worker | View work; report/confirm output if enabled | No approval of own disputed earnings | Own assignments |
 | Quality inspector | Inspection, defects, rework requests | Hold/release as policy permits | Assigned factory |

@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import factory.ops.ui.components.pageScroll
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ fun PayScreen(
     pay: PayService,
     actor: Actor,
     modifier: Modifier = Modifier,
+    canRecord: Boolean = true,
 ) {
     val today = orders.today(actor)
     var weekStart by remember { mutableStateOf(PayWeek.startOf(today).orEmpty()) }
@@ -84,7 +86,7 @@ fun PayScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                PageText(
                     stringResource(Res.string.action_earlier_week),
                     style = FactoryType.meta.copy(color = Action),
                     modifier = Modifier.clickable {
@@ -93,7 +95,7 @@ fun PayScreen(
                         error = null
                     }.heightIn(min = 48.dp),
                 )
-                Text(
+                PageText(
                     stringResource(Res.string.action_later_week),
                     style = FactoryType.meta.copy(color = Action),
                     modifier = Modifier.clickable {
@@ -103,12 +105,13 @@ fun PayScreen(
                     }.heightIn(min = 48.dp),
                 )
             }
-            Text("$weekStart – $weekEnd", style = FactoryType.meta)
-            Text(stringResource(Res.string.week_payable), style = FactoryType.meta)
-            Text(orders.amountTotal(rows.map { it.payable }), style = FactoryType.screenTitle)
+            PageText("$weekStart – $weekEnd", style = FactoryType.meta)
+            PageText(stringResource(Res.string.week_payable), style = FactoryType.meta)
+            PageText(orders.amountTotal(rows.map { it.payable }), style = FactoryType.screenTitle)
             if (rows.isEmpty()) {
-                Text(stringResource(Res.string.empty_week_pay), style = FactoryType.body)
+                PageText(stringResource(Res.string.empty_week_pay), style = FactoryType.body)
             } else {
+                OnSurface {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -145,7 +148,7 @@ fun PayScreen(
                         orders.amountTotal(rows.map { it.paid }),
                         orders.amountDifference(orders.amountTotal(rows.map { it.payable }), orders.amountTotal(rows.map { it.paid })),
                     )
-                    if (rows.any { it.workerId == workerId }) {
+                    if (canRecord && rows.any { it.workerId == workerId }) {
                         Box(Modifier.fillMaxWidth().height(16.dp).background(Canvas))
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
@@ -161,10 +164,11 @@ fun PayScreen(
                         }
                     }
                 }
+                }
             }
-            if (error != null) Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+            if (error != null) PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
         }
-        if (rows.any { it.workerId == workerId }) {
+        if (canRecord && rows.any { it.workerId == workerId }) {
             RegisterAction(stringResource(Res.string.action_pay), enabled = amount.isNotBlank()) {
                 val selected = rows.first { it.workerId == workerId }
                 when (val result = pay.pay(actor, selected.workerId, weekStart, paidOn, amount, key)) {
@@ -237,9 +241,9 @@ private fun TableRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(name, style = style, modifier = Modifier.weight(1.4f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text(payable, style = number, modifier = Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
-        Text(paid, style = number, modifier = Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
-        Text(remaining, style = number, modifier = Modifier.weight(1.15f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        PageText(name, style = style, modifier = Modifier.weight(1.4f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        PageText(payable, style = number, modifier = Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        PageText(paid, style = number, modifier = Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        PageText(remaining, style = number, modifier = Modifier.weight(1.15f), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
     }
 }

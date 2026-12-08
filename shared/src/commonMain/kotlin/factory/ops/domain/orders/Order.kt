@@ -78,6 +78,7 @@ data class WeavingJob(
     val endsOn: String,
     val rateAmount: String,
     val rateBasis: String,
+    val endReason: String? = null,
 )
 
 data class WorkerRateCard(
@@ -142,6 +143,7 @@ data class DailyProduction(
     val image: ByteArray? = null,
     val weight: String? = null,
     val gramsPerUnit: String? = null,
+    val comment: String? = null,
 )
 
 object ProductionUnit {
@@ -211,6 +213,7 @@ interface OrderStore {
     fun jobsFor(orderId: String): List<WeavingJob>
     fun insertJob(job: WeavingJob)
     fun updateJob(job: WeavingJob)
+    fun endJob(id: String, endsOn: String, reason: String)
     fun countJobOverlap(loomId: String, startsOn: String, endsOn: String): Long
     fun ratesFor(factoryId: String, workerId: String): List<WorkerRateCard>
     fun insertRate(rate: WorkerRateCard)

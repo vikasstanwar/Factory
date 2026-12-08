@@ -53,6 +53,7 @@ class OrderFlowTest {
     private val sample = Actor("user-sample", "factory-pilot", setOf("SAMPLE_COORDINATOR"))
     private val master = Actor("user-master", "factory-pilot", setOf("WEAVING_MASTER"))
     private val inspector = Actor("user-inspector", "factory-pilot", setOf("QUALITY_INSPECTOR"))
+    private val supervisor = Actor("user-preparation", "factory-pilot", setOf("PRODUCTION_SUPERVISOR"))
     private val admin = Actor("user-admin", "factory-pilot", setOf("FACTORY_ADMIN"))
 
     @Test
@@ -89,7 +90,7 @@ class OrderFlowTest {
         ) as Outcome.Saved
         assertEquals(OrderMessages.HOLD_REASON_REQUIRED, (orders.hold(owner, created.value.id, " ", "Waiting") as Outcome.Refused).reason)
         assertEquals(OrderMessages.HOLD_COMMENT_REQUIRED, (orders.hold(owner, created.value.id, "Waiting for yarn", " ") as Outcome.Refused).reason)
-        assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(master, created.value.id, "Waiting for yarn", "No cones") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(inspector, created.value.id, "Waiting for yarn", "No cones") as Outcome.Refused).reason)
         val held = orders.hold(owner, created.value.id, "Waiting for yarn", "No cones") as Outcome.Saved
         assertEquals("ON_HOLD", held.value.status)
         assertEquals("ON_HOLD", orders.stage(held.value, emptyList()))
@@ -99,7 +100,7 @@ class OrderFlowTest {
         assertEquals("OPEN", note?.previousStatus)
         assertEquals(listOf("Waiting for yarn"), orders.holdReasons(owner))
         assertEquals(OrderMessages.CANNOT_HOLD, (orders.hold(owner, created.value.id, "Yarn problem", "Still waiting") as Outcome.Refused).reason)
-        assertEquals(OrderMessages.CANNOT_RESUME, (orders.resume(master, created.value.id, "Yarn arrived") as Outcome.Refused).reason)
+        assertEquals(OrderMessages.CANNOT_RESUME, (orders.resume(inspector, created.value.id, "Yarn arrived") as Outcome.Refused).reason)
         assertEquals(OrderMessages.RESUME_NOTE_REQUIRED, (orders.resume(owner, created.value.id, " ") as Outcome.Refused).reason)
         val resumed = orders.resume(owner, created.value.id, "Yarn arrived") as Outcome.Saved
         assertEquals("OPEN", resumed.value.status)
@@ -109,6 +110,72 @@ class OrderFlowTest {
         assertEquals("Yarn arrived", kept?.resumeNote)
         assertEquals(OrderStep.ASSIGN_JOB, orders.nextStep(owner, created.value.id))
         assertEquals(OrderMessages.CANNOT_RESUME, (orders.resume(owner, created.value.id, "Again") as Outcome.Refused).reason)
+    }
+
+    @Test
+    fun masterRunsTheFloorWithoutARate() {
+        val mehta = (parties.registerRequestingParty(admin, "Mehta") as Outcome.Saved).value
+        val worker = (parties.registerWorker(admin, "Raju") as Outcome.Saved).value
+        val loom = LoomRecord("loom-master", "factory-pilot", "M", "Rapier", "AVAILABLE")
+        floor.insertLoom(loom, "2026-12-03T00:00:00Z", admin.userId)
+        val created = orders.create(
+            owner,
+            mehta.id,
+            OrderDraft("PO-M", "2026-12-03", "2026-12-20", "Shirting", "10", "m", "per metre", false, "v1", allowedVariance = "8"),
+        ) as Outcome.Saved
+        assertEquals(OrderStep.ASSIGN_JOB, orders.nextStep(master, created.value.id))
+        val assigned = orders.assignJob(master, created.value.id, loom.id, worker.id, "2026-12-03", "2026-12-20", "", "")
+        assertIs<Outcome.Saved<WeavingJob>>(assigned)
+        assertEquals("", orders.jobs(master, created.value.id).first().rateAmount)
+        assertEquals(OrderStep.START_PREPARATION, orders.nextStep(master, created.value.id))
+        assertEquals(OrderStep.ASSIGN_JOB, orders.nextStep(owner, created.value.id))
+        assertEquals("YARN_PREPARATION", (orders.advance(master, created.value.id) as Outcome.Saved).value.status)
+        assertEquals("LOOM_SETUP", (orders.advance(master, created.value.id) as Outcome.Saved).value.status)
+        assertEquals("PRODUCTION", (orders.advance(master, created.value.id) as Outcome.Saved).value.status)
+        assertEquals(OrderMessages.NOT_READY, (orders.advance(master, created.value.id) as Outcome.Refused).reason)
+        val held = orders.hold(master, created.value.id, "Yarn problem", "Breakage on the loom") as Outcome.Saved
+        assertEquals("ON_HOLD", held.value.status)
+        val resumed = orders.resume(master, created.value.id, "Beam replaced") as Outcome.Saved
+        assertEquals("PRODUCTION", resumed.value.status)
+        val loom2 = LoomRecord("loom-master-2", "factory-pilot", "M2", "Rapier", "AVAILABLE")
+        floor.insertLoom(loom2, "2026-12-03T00:00:00Z", admin.userId)
+        val added = orders.assignJob(master, created.value.id, loom2.id, worker.id, "2026-12-04", "2026-12-20", "", "")
+        assertIs<Outcome.Saved<WeavingJob>>(added)
+        val job = orders.jobs(master, created.value.id).first()
+        assertEquals(OrderMessages.REASON_REQUIRED, (orders.endMapping(master, job.id, " ") as Outcome.Refused).reason)
+        val ended = orders.endMapping(master, job.id, "Worker moved") as Outcome.Saved
+        assertEquals("2026-12-03", ended.value.endsOn)
+        assertEquals("Worker moved", ended.value.endReason)
+        assertEquals(OrderMessages.NOT_READY, (orders.endMapping(inspector, job.id, "Worker moved") as Outcome.Refused).reason)
+        assertIs<Outcome.Saved<DailyProduction>>(
+            orders.recordProduction(inspector, job.id, "2026-12-03", "4", ProductionUnit.METERS, ProductionResult.GOOD),
+        )
+    }
+
+    @Test
+    fun supervisorCoversTheMasterAndTheInspector() {
+        val mehta = (parties.registerRequestingParty(admin, "Mehta") as Outcome.Saved).value
+        val worker = (parties.registerWorker(admin, "Raju") as Outcome.Saved).value
+        val loom = LoomRecord("loom-supervisor", "factory-pilot", "S", "Rapier", "AVAILABLE")
+        floor.insertLoom(loom, "2026-12-03T00:00:00Z", admin.userId)
+        val created = orders.create(
+            owner,
+            mehta.id,
+            OrderDraft("PO-S", "2026-12-03", "2026-12-20", "Shirting", "10", "m", "per metre", false, "v1", allowedVariance = "8"),
+        ) as Outcome.Saved
+        val assigned = orders.assignJob(supervisor, created.value.id, loom.id, worker.id, "2026-12-03", "2026-12-20", "", "")
+        assertIs<Outcome.Saved<WeavingJob>>(assigned)
+        assertEquals("", orders.jobs(supervisor, created.value.id).first().rateAmount)
+        assertEquals("YARN_PREPARATION", (orders.advance(supervisor, created.value.id) as Outcome.Saved).value.status)
+        assertEquals("LOOM_SETUP", (orders.advance(supervisor, created.value.id) as Outcome.Saved).value.status)
+        assertEquals("PRODUCTION", (orders.advance(supervisor, created.value.id) as Outcome.Saved).value.status)
+        val job = orders.jobs(supervisor, created.value.id).first()
+        assertIs<Outcome.Saved<DailyProduction>>(
+            orders.recordProduction(supervisor, job.id, "2026-12-03", "4", ProductionUnit.METERS, ProductionResult.GOOD),
+        )
+        val held = orders.hold(supervisor, created.value.id, "Yarn problem", "Beam slipped") as Outcome.Saved
+        assertEquals("ON_HOLD", held.value.status)
+        assertEquals("PRODUCTION", (orders.resume(supervisor, created.value.id, "Reset") as Outcome.Saved).value.status)
     }
 
     @Test
@@ -198,7 +265,7 @@ class OrderFlowTest {
         orders.advance(owner, created.value.id)
         orders.advance(owner, created.value.id)
         orders.recordProduction(master, job.id, "2026-12-03", "10.0", ProductionUnit.METERS, ProductionResult.GOOD)
-        orders.recordProduction(master, job.id, "2026-12-03", "3", ProductionUnit.METERS, ProductionResult.REJECTED)
+        orders.recordProduction(master, job.id, "2026-12-03", "3", ProductionUnit.METERS, ProductionResult.REJECTED, comment = "Short length")
         store.insertShipment("ship-1", created.value.id, "10.000", "")
         val matched = orders.completion(owner, created.value.id)
         assertEquals(false, matched?.remarkRequired)
@@ -332,7 +399,10 @@ class OrderFlowTest {
         assertEquals("500", orders.gramsPerUnit("2", ProductionUnit.PIECES, "1"))
         assertEquals(OrderMessages.WEIGHT_INVALID, (orders.recordProduction(master, job.id, "2026-12-03", "1", ProductionUnit.METERS, ProductionResult.GOOD, weight = "abc") as Outcome.Refused).reason)
         val pieces = orders.recordProduction(inspector, job.id, "2026-12-03", "2", ProductionUnit.PIECES, ProductionResult.GOOD) as Outcome.Saved
-        val rejected = orders.recordProduction(master, job.id, "2026-12-03", "3", ProductionUnit.METERS, ProductionResult.REJECTED, weight = "1") as Outcome.Saved
+        assertEquals(OrderMessages.COMMENT_REQUIRED, (orders.recordProduction(master, job.id, "2026-12-03", "3", ProductionUnit.METERS, ProductionResult.REJECTED, weight = "1") as Outcome.Refused).reason)
+        val rejected = orders.recordProduction(master, job.id, "2026-12-03", "3", ProductionUnit.METERS, ProductionResult.REJECTED, weight = "1", comment = "Broken pick") as Outcome.Saved
+        assertEquals("Broken pick", rejected.value.comment)
+        assertEquals(null, first.value.comment)
         assertEquals(worker.id, first.value.workerId)
         assertEquals("125", orders.payable(first.value))
         assertEquals(null, orders.payable(pieces.value))
@@ -456,7 +526,7 @@ class OrderFlowTest {
         orders.advance(owner, created.value.id)
         orders.advance(owner, created.value.id)
         orders.recordProduction(master, job.id, "2026-12-04", "10", ProductionUnit.METERS, ProductionResult.GOOD)
-        orders.recordProduction(master, job.id, "2026-12-04", "3", ProductionUnit.METERS, ProductionResult.REJECTED)
+        orders.recordProduction(master, job.id, "2026-12-04", "3", ProductionUnit.METERS, ProductionResult.REJECTED, comment = "Short length")
         orders.recordProduction(master, job.id, "2026-11-20", "4", ProductionUnit.METERS, ProductionResult.GOOD)
         val pay = PayService(orders, floor)
         val week = "2026-11-30"
@@ -470,6 +540,9 @@ class OrderFlowTest {
         assertEquals("-25", orders.amountDifference("100", "125"))
         assertEquals("2.5", orders.amountDifference("12.5", "10"))
         assertEquals(PayMessages.CANNOT_PAY, (pay.pay(master, worker.id, week, "2026-12-04", "125", "key-1") as Outcome.Refused).reason)
+        assertEquals("125", pay.week(supervisor, week).first().payable)
+        assertEquals("0", pay.week(supervisor, week).first().paid)
+        assertEquals(PayMessages.CANNOT_PAY, (pay.pay(supervisor, worker.id, week, "2026-12-04", "125", "key-supervisor") as Outcome.Refused).reason)
         assertEquals(PayMessages.OUTSIDE_WEEK, (pay.pay(owner, worker.id, week, "2026-12-07", "50", "key-2") as Outcome.Refused).reason)
         assertEquals(PayMessages.AMOUNT_REQUIRED, (pay.pay(owner, worker.id, week, "2026-12-04", " ", "key-3") as Outcome.Refused).reason)
         val paid = pay.pay(owner, worker.id, week, "2026-12-04", "100", "key-1") as Outcome.Saved
@@ -481,6 +554,7 @@ class OrderFlowTest {
         assertEquals("0", pay.week(owner, week).first().remaining)
         assertEquals(more.value.amount, "25")
         assertEquals(emptyList(), pay.week(master, week))
+        assertEquals("125", pay.week(supervisor, week).first().paid)
     }
 
     @Test
@@ -755,6 +829,10 @@ private class MemoryOrders : OrderStore {
         val index = jobs.indexOfFirst { it.id == job.id }
         jobs[index] = job
     }
+    override fun endJob(id: String, endsOn: String, reason: String) {
+        val index = jobs.indexOfFirst { it.id == id }
+        jobs[index] = jobs[index].copy(endsOn = endsOn, endReason = reason)
+    }
     override fun countJobOverlap(loomId: String, startsOn: String, endsOn: String) =
         jobs.count { it.loomId == loomId && it.startsOn <= endsOn && it.endsOn >= startsOn }.toLong()
     override fun ratesFor(factoryId: String, workerId: String) = rates.filter { it.factoryId == factoryId && it.workerId == workerId }
@@ -807,6 +885,7 @@ private class OrderFloor : FloorStore {
         "user-sample" to "factory-pilot",
         "user-master" to "factory-pilot",
         "user-inspector" to "factory-pilot",
+        "user-preparation" to "factory-pilot",
         "user-admin" to "factory-pilot",
     )
 
@@ -822,6 +901,9 @@ private class OrderFloor : FloorStore {
         val index = parties.indexOfFirst { it.id == id }
         parties[index] = parties[index].copy(status = status)
     }
+    override fun updateParty(party: PartyRecord) = Unit
+    override fun listContacts(partyId: String) = emptyList<factory.ops.domain.catalog.PartyContact>()
+    override fun replaceContacts(partyId: String, contacts: List<factory.ops.domain.catalog.PartyContact>) = Unit
     override fun findLoomByCode(factoryId: String, code: String) = looms.firstOrNull { it.factoryId == factoryId && it.code == code }
     override fun findLoom(id: String) = looms.firstOrNull { it.id == id }
     override fun listLooms(factoryId: String) = looms.filter { it.factoryId == factoryId }
@@ -830,6 +912,7 @@ private class OrderFloor : FloorStore {
     override fun insertAllocation(id: String, loomId: String, endsAt: String?) = Unit
     override fun hasOpenAllocation(loomId: String, now: String) = false
     override fun insertWorkerLoom(assignment: WorkerLoomAssignment) = Unit
+    override fun updateWorkerLoomEnd(id: String, endsOn: String, reason: String) = Unit
     override fun listWorkerLooms(factoryId: String): List<WorkerLoomAssignment> = emptyList()
     override fun countLoomOverlap(loomId: String, startsOn: String, endsOn: String) = 0L
     private val payments = mutableListOf<WorkerPayment>()

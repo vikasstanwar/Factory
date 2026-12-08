@@ -35,7 +35,7 @@ People work on a phone, often standing, often with a number to enter and a unit 
 | Procurement | Yarn purchase orders and supplier terms | Purchasing within configured limits | Assigned factories |
 | Storekeeper | Receipts, lots, issues, returns | Cannot approve their own stock adjustments | Assigned stores |
 | External processing coordinator | Dyeing and preparation send and return | Vendor quantity reconciliation | Assigned jobs |
-| Warping / preparation supervisor | Warping, beam, and preparation jobs | Preparation completion | Assigned factory |
+| Production supervisor | The weaving master's floor work and the quality inspector's production collection | Either role when that person is absent | Assigned factory |
 | Weaving master / supervisor | Jobs, loom allocation, worker assignment, production review | Daily output confirmation and corrections | Assigned factory |
 | Artisan / worker | View work; report or confirm output if enabled | Cannot approve their own disputed earnings | Own assignments |
 | Quality inspector | Inspection, defects, rework requests | Hold or release as policy permits | Assigned factory |

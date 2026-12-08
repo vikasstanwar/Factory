@@ -18,7 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import factory.ops.ui.components.pageScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -165,12 +166,12 @@ fun DispatchScreen(
                         }
                     }
                 }
-                if (error != null) Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+                if (error != null) PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
                 pendingRemove?.let { key ->
                     AlertDialog(
                         onDismissRequest = { pendingRemove = null },
                         containerColor = SurfaceWhite,
-                        title = { Text(stringResource(Res.string.confirm_remove_item), style = FactoryType.section) },
+                        title = { PageText(stringResource(Res.string.confirm_remove_item), style = FactoryType.section) },
                         confirmButton = {
                             PillButton(stringResource(Res.string.action_remove_mapping), Bad) {
                                 items = items.filter { it.key != key }
@@ -194,7 +195,7 @@ fun DispatchScreen(
                         note.lines.any { it.orderReference.contains(needle, ignoreCase = true) }
                 }
                 if (shown.isEmpty()) {
-                    Text(stringResource(Res.string.empty_shipments), style = FactoryType.body)
+                    PageText(stringResource(Res.string.empty_shipments), style = FactoryType.body)
                 }
                 val units = known.associate { order -> order.id to orders.line(actor, order.id)?.unit.orEmpty() }
                 val kg = stringResource(Res.string.unit_kg)
@@ -249,7 +250,7 @@ fun DispatchScreen(
                             },
                         )
                     }
-                if (error != null && !creating) Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+                if (error != null && !creating) PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
             }
         }
         Box(
@@ -321,10 +322,11 @@ private fun PartyDeliveries(
     onOpen: (DispatchNote) -> Unit,
     onSave: (DispatchNote) -> Unit,
 ) {
+    OnSurface {
     Column(
         Modifier.fillMaxWidth().raisedCard(),
     ) {
-        Text(party, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = FactoryType.section)
+        PageText(party, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = FactoryType.section)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         DispatchItemRow(
             stringResource(Res.string.column_dispatch),
@@ -368,6 +370,7 @@ private fun PartyDeliveries(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -394,17 +397,17 @@ private fun DispatchItemRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(0.9f)) {
-            Text(id, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            PageText(id, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             if (!header && receiver.isNotBlank()) {
-                Text(receiver, style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                PageText(receiver, style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             }
             if (!header && status.isNotBlank()) {
-                Text(status, style = FactoryType.caption.copy(color = statusColor), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                PageText(status, style = FactoryType.caption.copy(color = statusColor), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(order, Modifier.weight(0.8f), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(what, Modifier.weight(1.1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(quantity, Modifier.weight(1.1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(order, Modifier.weight(0.8f), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(what, Modifier.weight(1.1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(quantity, Modifier.weight(1.1f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -431,7 +434,7 @@ private fun DeliveryItemFields(
     )
     val chosen = if (options.size == 1) options.first().first else item.kind
     if (options.isEmpty()) {
-        Text(stringResource(Res.string.nothing_to_deliver), style = FactoryType.body)
+        PageText(stringResource(Res.string.nothing_to_deliver), style = FactoryType.body)
     } else if (options.size > 1) {
         ChoiceMenu(
             label = stringResource(Res.string.action_deliver),
@@ -445,14 +448,14 @@ private fun DeliveryItemFields(
         )
     }
     if (yarnReady) {
-        Text("${stringResource(Res.string.yarn_on_hand)} $onHand $kg", style = FactoryType.meta)
+        PageText("${stringResource(Res.string.yarn_on_hand)} $onHand $kg", style = FactoryType.meta)
     }
     if (chosen == DeliveryKind.PRODUCT) {
         val remaining = orders.completion(actor, selected.id)?.let { check ->
             val left = orders.amountDifference(check.ordered, check.delivered)
             if (left.startsWith("-") || left == "0") null else "$left ${check.unit}"
         }
-        if (remaining != null) Text("${stringResource(Res.string.still_to_deliver)} $remaining", style = FactoryType.meta)
+        if (remaining != null) PageText("${stringResource(Res.string.still_to_deliver)} $remaining", style = FactoryType.meta)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) {
                 LabeledField(stringResource(Res.string.field_quantity), item.quantity, { onChange(item.copy(quantity = it)) }, keyboard = KeyboardType.Decimal)
@@ -527,7 +530,7 @@ private fun ChoiceMenu(
     val expanded = if (holdOpen) shown else open
     val selected = options.firstOrNull { it.first == selectedId }?.second
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = FactoryType.meta)
+        PageText(label, style = FactoryType.meta)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -542,14 +545,14 @@ private fun ChoiceMenu(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(selected ?: placeholder, style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PageText(selected ?: placeholder, style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (expanded) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Line, RoundedCornerShape(8.dp)),
             ) {
                 options.forEach { (id, name) ->
-                    Text(
+                    PageText(
                         name,
                         style = FactoryType.body.copy(color = if (id == selectedId) Action else Ink),
                         modifier = Modifier

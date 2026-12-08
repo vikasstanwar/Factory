@@ -23,7 +23,8 @@ import factory.ops.ui.components.pageScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ import factory.ops.ui.production.AttachedImage
 import factory.ops.ui.production.ProductionImageField
 import factory.ops.ui.admin.ChoiceCard
 import factory.ops.ui.admin.DateRangeFields
+import factory.ops.ui.components.DropdownField
+import factory.ops.ui.components.OptionMenu
 import factory.ops.ui.components.FilterChips
 import factory.ops.ui.components.LabeledField
 import factory.ops.ui.components.ActionButton
@@ -96,6 +99,8 @@ fun OrdersScreen(
     mode: OrderMode,
     modifier: Modifier = Modifier,
     onForm: (Boolean) -> Unit = {},
+    showRates: Boolean = true,
+    showWorkerPay: Boolean = false,
 ) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
@@ -291,7 +296,8 @@ fun OrdersScreen(
                 selected != null -> {
                     val storedStep = orders.nextStep(actor, selected.id).let { if (revision < 0) null else it }
                     val step = if (addingLoom) OrderStep.ASSIGN_JOB else storedStep
-                    val canAddLoom = storedStep == OrderStep.ASSIGN_MASTER || storedStep == OrderStep.START_PREPARATION
+                    val orderStage = orders.stage(selected, orders.jobs(actor, selected.id))
+                    val canAddLoom = canMapLooms(actor) && mappingOpen(orderStage)
                     OrderDetail(
                         orders = orders,
                         parties = parties,
@@ -308,6 +314,8 @@ fun OrdersScreen(
                         onError = { error = it },
                         showAddLoom = canAddLoom && !addingLoom,
                         onAddLoom = { addingLoom = true; pairs = listOf(freshMapping(today)); error = null },
+                        showRates = showRates,
+                        showWorkerPay = showWorkerPay,
                     )
                     NextFields(
                         step = step,
@@ -363,6 +371,7 @@ fun OrdersScreen(
                         onShip = { shipQuantity = it; error = null },
                         onReason = { closeReason = it; error = null },
                         onRemark = { completeRemark = it; error = null },
+                        showRates = showRates,
                     )
                 }
                 else -> {
@@ -374,22 +383,22 @@ fun OrdersScreen(
                         error = null
                     }
                     if (mode == OrderMode.Sample) {
-                        if (rows.isEmpty()) Text(stringResource(Res.string.empty_orders), style = FactoryType.body)
+                        if (rows.isEmpty()) PageText(stringResource(Res.string.empty_orders), style = FactoryType.body)
                         PartyOrders(rows, orders, parties, actor, openOrder)
                     } else {
                         val open = rows.filter { orders.stage(it, orders.jobs(actor, it.id)) != "COMPLETED" && it.status != "CANCELLED" }
                         val closed = rows.filter { orders.stage(it, orders.jobs(actor, it.id)) == "COMPLETED" }
-                        Text(stringResource(Res.string.open_orders), style = FactoryType.section.copy(color = Action))
-                        if (open.isEmpty()) Text(stringResource(Res.string.empty_open_orders), style = FactoryType.body)
+                        PageText(stringResource(Res.string.open_orders), style = FactoryType.section.copy(color = Action))
+                        if (open.isEmpty()) PageText(stringResource(Res.string.empty_open_orders), style = FactoryType.body)
                         PartyOrders(open, orders, parties, actor, openOrder)
-                        Text(stringResource(Res.string.closed_orders), style = FactoryType.section)
-                        if (closed.isEmpty()) Text(stringResource(Res.string.empty_closed_orders), style = FactoryType.body)
+                        PageText(stringResource(Res.string.closed_orders), style = FactoryType.section)
+                        if (closed.isEmpty()) PageText(stringResource(Res.string.empty_closed_orders), style = FactoryType.body)
                         PartyOrders(closed, orders, parties, actor, openOrder)
                     }
                 }
             }
             if (error != null) {
-                Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+                PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
             }
         }
         Column(
@@ -406,7 +415,7 @@ fun OrdersScreen(
         val step = selected?.let { orders.nextStep(actor, it.id) }.let { if (addingLoom) OrderStep.ASSIGN_JOB else it }
         val primary = when {
             editing -> stringResource(Res.string.action_save)
-            selected == null && mode == OrderMode.Operate -> stringResource(Res.string.action_add)
+            selected == null && mode == OrderMode.Operate && showRates -> stringResource(Res.string.action_add)
             step == OrderStep.CONFIRM -> stringResource(Res.string.action_confirm)
             step == OrderStep.SUBMIT_SAMPLE && mode == OrderMode.Sample -> stringResource(Res.string.action_submit_sample)
             step == OrderStep.APPROVE_SAMPLE && mode == OrderMode.Operate -> stringResource(Res.string.action_approve_sample)
@@ -427,9 +436,9 @@ fun OrdersScreen(
         }
         val opened = selected
         val deliveryStage = opened?.let { orders.stage(it, orders.jobs(actor, it.id)) }
-        val showInvoice = opened != null && deliveryStage != "OPEN" &&
+        val showInvoice = showRates && opened != null && deliveryStage != "OPEN" &&
             deliveryStage != "CANCELLED" && deliveryStage != "SAMPLE_PENDING" && deliveryStage != "ON_HOLD"
-        val showDeliver = deliveryStage == "PRODUCTION"
+        val showDeliver = showRates && deliveryStage == "PRODUCTION"
         val canHold = opened != null && opened.status != "ON_HOLD" && opened.status != "CANCELLED" &&
             opened.status != "COMPLETED" && opened.status != "CLOSED"
         val canResume = opened != null && opened.status == "ON_HOLD"
@@ -499,7 +508,7 @@ fun OrdersScreen(
                 editing -> canSave
                 step == OrderStep.APPROVE_SAMPLE -> evidence.isNotBlank()
                 step == OrderStep.ASSIGN_JOB -> pairs.isNotEmpty() && pairs.all { it.complete() } &&
-                    rateAmount.isNotBlank() && rateBasisCard.isNotBlank()
+                    (!showRates || (rateAmount.isNotBlank() && rateBasisCard.isNotBlank()))
                 step == OrderStep.SET_RATE -> rateAmount.isNotBlank() && rateBasisCard.isNotBlank() && effectiveOn.isNotBlank()
                 step == OrderStep.ASSIGN_MASTER -> masterId.isNotBlank()
                 step == OrderStep.ASSIGN_INSPECTOR -> inspectorId.isNotBlank()
@@ -555,7 +564,8 @@ fun OrdersScreen(
                             val mapping = cursor.next()
                             when (
                                 val result = orders.assignJob(
-                                    actor, orderId, mapping.loomId, mapping.workerId, mapping.startsOn, mapping.endsOn, rateAmount, rateBasisCard,
+                                    actor, orderId, mapping.loomId, mapping.workerId, mapping.startsOn, mapping.endsOn,
+                                    if (showRates) rateAmount else "", if (showRates) rateBasisCard else "",
                                 )
                             ) {
                                 is Outcome.Saved -> cursor.remove()
@@ -642,12 +652,13 @@ private fun PartyOrders(
         .sortedBy { (partyId, _) -> customers.firstOrNull { it.id == partyId }?.name.orEmpty() }
         .forEach { (partyId, partyOrders) ->
             val partyName = customers.firstOrNull { it.id == partyId }?.name.orEmpty().ifBlank { partyId }
+            OnSurface {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .raisedCard(),
             ) {
-                Text(partyName, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = FactoryType.section)
+                PageText(partyName, Modifier.padding(horizontal = 12.dp, vertical = 12.dp), style = FactoryType.section)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
                 OrderRow(
                     stringResource(Res.string.field_order),
@@ -672,6 +683,7 @@ private fun PartyOrders(
                         onClick = { onOpen(order.id) },
                     )
                 }
+            }
             }
         }
 }
@@ -707,15 +719,15 @@ private fun OrderRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1.05f)) {
-            Text(reference, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            PageText(reference, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             if (!header && status.isNotBlank()) {
-                Text(status, style = FactoryType.caption.copy(color = statusColor), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                PageText(status, style = FactoryType.caption.copy(color = statusColor), maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             }
         }
-        Text(product, Modifier.weight(1.15f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(due, Modifier.width(56.dp), style = detail, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(quantity, Modifier.width(48.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(delivered, Modifier.width(64.dp), style = if (header) FactoryType.caption else FactoryType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(product, Modifier.weight(1.15f), style = detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(due, Modifier.width(56.dp), style = detail, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(quantity, Modifier.width(48.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(delivered, Modifier.width(64.dp), style = if (header) FactoryType.caption else FactoryType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -756,20 +768,20 @@ private fun HoldPrompt(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
-        title = { Text(stringResource(Res.string.hold_prompt), style = FactoryType.section) },
+        title = { PageText(stringResource(Res.string.hold_prompt), style = FactoryType.section) },
         text = {
             Column(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 choices.forEach { choice ->
-                    Text(
+                    PageText(
                         choice,
                         style = FactoryType.body.copy(color = if (selected == choice) Action else Ink),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { selected = choice },
                     )
                 }
-                Text(
+                PageText(
                     stringResource(Res.string.hold_reason_add),
                     style = FactoryType.body.copy(color = if (selected == NewHoldReason) Action else Ink),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { selected = NewHoldReason },
@@ -778,7 +790,7 @@ private fun HoldPrompt(
                     LabeledField(stringResource(Res.string.field_new_reason), custom, { custom = it })
                 }
                 LabeledField(stringResource(Res.string.field_hold_comment), comment, { comment = it })
-                if (!error.isNullOrBlank()) Text(error, style = FactoryType.meta.copy(color = Bad))
+                if (!error.isNullOrBlank()) PageText(error, style = FactoryType.meta.copy(color = Bad))
             }
         },
         confirmButton = {
@@ -804,13 +816,13 @@ private fun ResumePrompt(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceWhite,
-        title = { Text(stringResource(Res.string.resume_prompt), style = FactoryType.section) },
+        title = { PageText(stringResource(Res.string.resume_prompt), style = FactoryType.section) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.field_hold_reason), style = FactoryType.meta)
-                Text(reason, style = FactoryType.body)
+                PageText(stringResource(Res.string.field_hold_reason), style = FactoryType.meta)
+                PageText(reason, style = FactoryType.body)
                 LabeledField(stringResource(Res.string.field_resume_note), note, { note = it })
-                if (!error.isNullOrBlank()) Text(error, style = FactoryType.meta.copy(color = Bad))
+                if (!error.isNullOrBlank()) PageText(error, style = FactoryType.meta.copy(color = Bad))
             }
         },
         confirmButton = {
@@ -841,6 +853,8 @@ private fun OrderDetail(
     onError: (String) -> Unit,
     showAddLoom: Boolean,
     onAddLoom: () -> Unit,
+    showRates: Boolean,
+    showWorkerPay: Boolean,
 ) {
     val order = orders.list(actor).first { it.id == orderId }
     val line = orders.line(actor, orderId)
@@ -855,10 +869,10 @@ private fun OrderDetail(
     }
     DetailCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(order.reference, style = FactoryType.section)
-            Text(orderStatus(stage), style = FactoryType.meta.copy(color = statusColor))
+            PageText(order.reference, style = FactoryType.section)
+            PageText(orderStatus(stage), style = FactoryType.meta.copy(color = statusColor))
         }
-        Text(party?.name.orEmpty(), style = FactoryType.body)
+        PageText(party?.name.orEmpty(), style = FactoryType.body)
         orders.holdFor(actor, orderId)?.let { hold ->
             Fact(stringResource(Res.string.field_hold_reason), hold.reason)
             Fact(stringResource(Res.string.field_hold_comment), hold.comment)
@@ -879,37 +893,39 @@ private fun OrderDetail(
     }
     if (line != null) {
         DetailCard {
-            Text(line.product, style = FactoryType.section)
+            PageText(line.product, style = FactoryType.section)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(Res.string.field_quantity), style = FactoryType.meta)
+                    PageText(stringResource(Res.string.field_quantity), style = FactoryType.meta)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(line.quantity, style = FactoryType.quantity)
-                        Text(unitLabel(line.unit), style = FactoryType.body)
+                        PageText(line.quantity, style = FactoryType.quantity)
+                        PageText(unitLabel(line.unit), style = FactoryType.body)
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(Res.string.column_delivered), style = FactoryType.meta)
+                    PageText(stringResource(Res.string.column_delivered), style = FactoryType.meta)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(orders.amountTotal(orders.shipments(actor, orderId)), style = FactoryType.quantity)
-                        Text(unitLabel(line.unit), style = FactoryType.body)
+                        PageText(orders.amountTotal(orders.shipments(actor, orderId)), style = FactoryType.quantity)
+                        PageText(unitLabel(line.unit), style = FactoryType.body)
                     }
                 }
             }
             Fact(stringResource(Res.string.field_spec), line.specVersion)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                Fact(stringResource(Res.string.field_rate_basis), rateBasisLabel(line.rateBasis), Modifier.weight(1f))
-                Column(Modifier.weight(1f)) {
-                    var typedRate by remember(line.rateAmount) { mutableStateOf(line.rateAmount) }
-                    LabeledField(stringResource(Res.string.field_order_rate), typedRate, { typedRate = it }, keyboard = KeyboardType.Decimal)
-                    if (typedRate.trim() != line.rateAmount) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        PillButton(stringResource(Res.string.action_save), Action) {
-                            when (val result = orders.setOrderRate(actor, orderId, typedRate)) {
-                                is Outcome.Saved -> onChanged()
-                                is Outcome.Refused -> onError(result.reason)
+            if (showRates) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                    Fact(stringResource(Res.string.field_rate_basis), rateBasisLabel(line.rateBasis), Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        var typedRate by remember(line.rateAmount) { mutableStateOf(line.rateAmount) }
+                        LabeledField(stringResource(Res.string.field_order_rate), typedRate, { typedRate = it }, keyboard = KeyboardType.Decimal)
+                        if (typedRate.trim() != line.rateAmount) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            PillButton(stringResource(Res.string.action_save), Action) {
+                                when (val result = orders.setOrderRate(actor, orderId, typedRate)) {
+                                    is Outcome.Saved -> onChanged()
+                                    is Outcome.Refused -> onError(result.reason)
+                                }
                             }
-                        }
+                            }
                         }
                     }
                 }
@@ -919,12 +935,12 @@ private fun OrderDetail(
     }
     val samples = orders.samples(actor, orderId).let { if (revision >= 0) it else it }
     if (samples.isNotEmpty()) {
-        Text(stringResource(Res.string.section_samples), style = FactoryType.section)
+        PageText(stringResource(Res.string.section_samples), style = FactoryType.section)
         samples.forEach { sample ->
             DetailCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${sample.revision}", style = FactoryType.section)
-                    Text(sampleStatus(sample.status), style = FactoryType.meta)
+                    PageText("${sample.revision}", style = FactoryType.section)
+                    PageText(sampleStatus(sample.status), style = FactoryType.meta)
                 }
                 Fact(stringResource(Res.string.field_feedback), sample.feedback.orEmpty())
                 Fact(stringResource(Res.string.field_evidence), sample.evidence.orEmpty())
@@ -932,20 +948,27 @@ private fun OrderDetail(
         }
     }
     val assigned = orders.jobs(actor, orderId).let { if (revision >= 0) it else it }
+    val today = orders.today(actor)
+    val canEndMapping = canMapLooms(actor) && mappingOpen(orders.stage(order, assigned))
+    var endingId by remember { mutableStateOf<String?>(null) }
+    var endReason by remember { mutableStateOf("") }
     if (assigned.isNotEmpty()) {
-        Text(stringResource(Res.string.tab_looms), style = FactoryType.section)
-        assigned.forEach { job ->
+        PageText(stringResource(Res.string.tab_looms), style = FactoryType.section)
+        assigned.forEachIndexed { index, job ->
             val loom = looms.list(actor).firstOrNull { it.id == job.loomId }
             val worker = parties.list(actor, "WORKER").firstOrNull { it.id == job.workerId }
             val master = orders.staff(actor, "WEAVING_MASTER").firstOrNull { it.id == job.masterUserId }
             val inspector = orders.staff(actor, "QUALITY_INSPECTOR").firstOrNull { it.id == job.inspectorUserId }
             DetailCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(loom?.code.orEmpty(), style = FactoryType.section)
-                    Text(worker?.name.orEmpty(), style = FactoryType.body)
+                    PageText(loom?.code.orEmpty(), style = FactoryType.section)
+                    PageText(worker?.name.orEmpty(), style = FactoryType.body)
                 }
-                Text("${job.startsOn} – ${job.endsOn}", style = FactoryType.meta)
-                if (job.rateAmount.isNotBlank()) {
+                PageText("${job.startsOn} – ${job.endsOn}", style = FactoryType.meta)
+                job.endReason?.takeIf { it.isNotBlank() }?.let { note ->
+                    PageText(note, style = FactoryType.body)
+                }
+                if ((showRates || showWorkerPay) && job.rateAmount.isNotBlank()) {
                     Fact(stringResource(Res.string.field_rate_amount), "${job.rateAmount} ${rateBasisLabel(job.rateBasis)}")
                 }
                 if (master != null || inspector != null) {
@@ -954,12 +977,57 @@ private fun OrderDetail(
                         if (inspector != null) Fact(stringResource(Res.string.field_inspector), inspector.name, Modifier.weight(1f))
                     }
                 }
+                val showEnd = canEndMapping && job.endsOn >= today
+                val showAdd = showAddLoom && index == assigned.lastIndex
+                if (showEnd || showAdd) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showEnd) {
+                            PillButton(stringResource(Res.string.action_end_assignment), Bad) {
+                                endingId = job.id
+                                endReason = ""
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (showAdd) {
+                            PillButton(stringResource(Res.string.action_assign_another), Action, onClick = onAddLoom)
+                        }
+                    }
+                }
             }
         }
     }
+    endingId?.let { jobId ->
+        AlertDialog(
+            onDismissRequest = { endingId = null },
+            containerColor = SurfaceWhite,
+            title = { PageText(stringResource(Res.string.prompt_end_assignment), style = FactoryType.section) },
+            text = {
+                LabeledField(stringResource(Res.string.field_reason), endReason, { endReason = it })
+            },
+            confirmButton = {
+                PillButton(stringResource(Res.string.action_end_assignment), Bad, enabled = endReason.isNotBlank()) {
+                    when (val result = orders.endMapping(actor, jobId, endReason)) {
+                        is Outcome.Saved -> {
+                            endingId = null
+                            onChanged()
+                        }
+                        is Outcome.Refused -> onError(result.reason)
+                    }
+                }
+            },
+            dismissButton = {
+                PillButton(stringResource(Res.string.action_no), InkMuted) { endingId = null }
+            },
+        )
+    }
     val produced = orders.productionForOrder(actor, orderId).let { if (revision >= 0) it else it }
     if (produced.isNotEmpty()) {
-        Text(stringResource(Res.string.section_production), style = FactoryType.section)
+        PageText(stringResource(Res.string.section_production), style = FactoryType.section)
         produced.forEach { entry ->
             val maker = parties.list(actor, "WORKER").firstOrNull { it.id == entry.workerId }
             val gramsLabel = if (entry.unit == ProductionUnit.PIECES) {
@@ -969,12 +1037,12 @@ private fun OrderDetail(
             }
             DetailCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(maker?.name.orEmpty(), style = FactoryType.section)
-                    Text(entry.workedOn, style = FactoryType.meta)
+                    PageText(maker?.name.orEmpty(), style = FactoryType.section)
+                    PageText(entry.workedOn, style = FactoryType.meta)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(entry.quantity, style = FactoryType.quantity)
-                    Text(productionUnitLabel(entry.unit), style = FactoryType.body)
+                    PageText(entry.quantity, style = FactoryType.quantity)
+                    PageText(productionUnitLabel(entry.unit), style = FactoryType.body)
                 }
                 if (!entry.weight.isNullOrBlank() || !entry.gramsPerUnit.isNullOrBlank()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -987,27 +1055,19 @@ private fun OrderDetail(
                     }
                 }
                 val payable = orders.payable(entry)
-                if (payable != null) {
+                if ((showRates || showWorkerPay) && payable != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(Res.string.field_payable), style = FactoryType.meta)
-                        Text(payable, style = FactoryType.section)
+                        PageText(stringResource(Res.string.field_payable), style = FactoryType.meta)
+                        PageText(payable, style = FactoryType.section)
                     }
                 }
             }
         }
     }
-    if (showAddLoom) {
-        Text(
-            stringResource(Res.string.action_assign_another),
-            style = FactoryType.section.copy(color = Action),
-            textAlign = TextAlign.End,
-            modifier = Modifier.fillMaxWidth().clickable { onAddLoom() },
-        )
-    }
     if (order.status == "SAMPLE_PENDING" && mode == OrderMode.Operate) {
         LabeledField(stringResource(Res.string.field_evidence), evidence, onEvidence)
         LabeledField(stringResource(Res.string.field_feedback), feedback, onFeedback)
-        Text(
+        PageText(
             stringResource(Res.string.action_request_revision),
             style = FactoryType.section.copy(color = Action),
             textAlign = TextAlign.End,
@@ -1023,6 +1083,7 @@ private fun OrderDetail(
 
 @Composable
 private fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
@@ -1031,14 +1092,15 @@ private fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
+    }
 }
 
 @Composable
 private fun Fact(label: String, value: String, modifier: Modifier = Modifier) {
     if (value.isBlank()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = FactoryType.meta)
-        Text(value, style = FactoryType.body)
+        PageText(label, style = FactoryType.meta)
+        PageText(value, style = FactoryType.body)
     }
 }
 
@@ -1050,6 +1112,12 @@ private data class LoomMapping(
 ) {
     fun complete(): Boolean = loomId.isNotBlank() && workerId.isNotBlank() && startsOn.isNotBlank() && endsOn.isNotBlank()
 }
+
+private fun canMapLooms(actor: Actor): Boolean =
+    actor.roles.any { it == "OWNER" || it == "ORDER_COORDINATOR" || it == "WEAVING_MASTER" || it == "PRODUCTION_SUPERVISOR" }
+
+private fun mappingOpen(stage: String): Boolean =
+    stage == "OPEN" || stage == "SCHEDULED" || stage == "YARN_PREPARATION" || stage == "LOOM_SETUP" || stage == "PRODUCTION"
 
 private fun freshMapping(today: String) = LoomMapping("", "", today, "")
 
@@ -1082,8 +1150,8 @@ private fun LoomWorkerRows(
             taken.filter { covers(it.startsOn, it.endsOn, mapping.startsOn, mapping.endsOn) }.map { it.loomId }
         val loomChoices = looms.filter { it.id == mapping.loomId || it.id !in blocked }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(Res.string.field_loom_number), Modifier.weight(1f), style = FactoryType.meta)
-            Text(stringResource(Res.string.role_worker), Modifier.weight(1f), style = FactoryType.meta)
+            PageText(stringResource(Res.string.field_loom_number), Modifier.weight(1f), style = FactoryType.meta)
+            PageText(stringResource(Res.string.role_worker), Modifier.weight(1f), style = FactoryType.meta)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -1134,7 +1202,7 @@ private fun LoomWorkerRows(
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
             containerColor = SurfaceWhite,
-            title = { Text(stringResource(Res.string.confirm_remove_mapping), style = FactoryType.section) },
+            title = { PageText(stringResource(Res.string.confirm_remove_mapping), style = FactoryType.section) },
             confirmButton = {
                 PillButton(stringResource(Res.string.action_remove_mapping), Bad) {
                     onRemovePair(index)
@@ -1145,81 +1213,6 @@ private fun LoomWorkerRows(
                 PillButton(stringResource(Res.string.action_no), InkMuted) { pendingRemove = null }
             },
         )
-    }
-}
-
-@Composable
-private fun DropdownField(
-    label: String,
-    open: Boolean,
-    onOpen: () -> Unit,
-    placeholder: String,
-    empty: String,
-    options: List<Pair<String, String>>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = FactoryType.meta)
-        OptionMenu(open, onOpen, placeholder, empty, options, selectedId, onSelect)
-    }
-}
-
-@Composable
-private fun OptionMenu(
-    open: Boolean,
-    onOpen: () -> Unit,
-    placeholder: String,
-    empty: String,
-    options: List<Pair<String, String>>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-) {
-    val selected = options.firstOrNull { it.first == selectedId }?.second
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceWhite)
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            selected ?: placeholder,
-            style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    if (!open) return
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Line, RoundedCornerShape(8.dp)),
-    ) {
-        if (options.isEmpty()) {
-            Text(empty, Modifier.padding(12.dp), style = FactoryType.body)
-        }
-        options.forEach { (id, label) ->
-            val chosen = id == selectedId
-            Text(
-                label,
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .background(if (chosen) Chip else SurfaceWhite)
-                    .clickable {
-                        onSelect(id)
-                        onOpen()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                style = FactoryType.body.copy(color = if (chosen) Action else Ink),
-            )
-        }
     }
 }
 
@@ -1272,13 +1265,14 @@ private fun NextFields(
     onShip: (String) -> Unit,
     onReason: (String) -> Unit,
     onRemark: (String) -> Unit,
+    showRates: Boolean,
 ) {
     when (step) {
-        OrderStep.START_PREPARATION -> Text(stringResource(Res.string.stage_scheduled), style = FactoryType.body)
-        OrderStep.FINISH_PREPARATION -> Text(stringResource(Res.string.stage_yarn_preparation), style = FactoryType.body)
-        OrderStep.FINISH_SETUP -> Text(stringResource(Res.string.stage_loom_setup), style = FactoryType.body)
+        OrderStep.START_PREPARATION -> PageText(stringResource(Res.string.stage_scheduled), style = FactoryType.body)
+        OrderStep.FINISH_PREPARATION -> PageText(stringResource(Res.string.stage_yarn_preparation), style = FactoryType.body)
+        OrderStep.FINISH_SETUP -> PageText(stringResource(Res.string.stage_loom_setup), style = FactoryType.body)
         OrderStep.COMPLETE -> {
-            Text(stringResource(Res.string.stage_production), style = FactoryType.body)
+            PageText(stringResource(Res.string.stage_production), style = FactoryType.body)
             completion?.let { check ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     CompletionFigure(stringResource(Res.string.complete_ordered), check.ordered, check.unit)
@@ -1286,14 +1280,16 @@ private fun NextFields(
                     CompletionFigure(stringResource(Res.string.column_delivered), check.delivered, check.unit)
                 }
                 if (check.remarkRequired) {
-                    Text(stringResource(Res.string.complete_when_delivered), style = FactoryType.meta)
+                    PageText(stringResource(Res.string.complete_when_delivered), style = FactoryType.meta)
                 }
             }
         }
         OrderStep.ASSIGN_JOB -> {
             LoomWorkerRows(looms, workers, taken, pairs, onPair, onAddPair, onRemovePair)
-            LabeledField(stringResource(Res.string.field_rate_amount), rateAmount, onRate, keyboard = KeyboardType.Decimal)
-            RateBasisChips(rateBasis, onBasis)
+            if (showRates) {
+                LabeledField(stringResource(Res.string.field_rate_amount), rateAmount, onRate, keyboard = KeyboardType.Decimal)
+                RateBasisChips(rateBasis, onBasis)
+            }
         }
         OrderStep.SET_RATE -> {
             LabeledField(stringResource(Res.string.field_rate_amount), rateAmount, onRate, keyboard = KeyboardType.Decimal)
@@ -1301,13 +1297,13 @@ private fun NextFields(
             LabeledField(stringResource(Res.string.field_effective), effectiveOn, onEffective, placeholder = stringResource(Res.string.date_hint))
         }
         OrderStep.ASSIGN_MASTER -> {
-            Text(stringResource(Res.string.field_master), style = FactoryType.meta)
+            PageText(stringResource(Res.string.field_master), style = FactoryType.meta)
             masters.forEach { person ->
                 ChoiceCard(person.name, "", person.id == masterId) { onMaster(person.id) }
             }
         }
         OrderStep.ASSIGN_INSPECTOR -> {
-            Text(stringResource(Res.string.field_inspector), style = FactoryType.meta)
+            PageText(stringResource(Res.string.field_inspector), style = FactoryType.meta)
             inspectors.forEach { person ->
                 ChoiceCard(person.name, "", person.id == inspectorId) { onInspector(person.id) }
             }
@@ -1329,7 +1325,7 @@ private fun NextFields(
         }
         OrderStep.SHIP -> LabeledField(stringResource(Res.string.field_quantity), shipQuantity, onShip, keyboard = KeyboardType.Decimal)
         OrderStep.CLOSE -> LabeledField(stringResource(Res.string.field_reason), closeReason, onReason)
-        OrderStep.PAY -> Text(stringResource(Res.string.pay_waiting), style = FactoryType.meta)
+        OrderStep.PAY -> PageText(stringResource(Res.string.pay_waiting), style = FactoryType.meta)
         else -> Unit
     }
 }
@@ -1337,8 +1333,8 @@ private fun NextFields(
 @Composable
 private fun CompletionFigure(label: String, quantity: String, unit: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = FactoryType.meta)
-        Text(listOf(quantity, unit).filter { it.isNotBlank() }.joinToString(" "), style = FactoryType.body)
+        PageText(label, style = FactoryType.meta)
+        PageText(listOf(quantity, unit).filter { it.isNotBlank() }.joinToString(" "), style = FactoryType.body)
     }
 }
 
@@ -1383,7 +1379,7 @@ private fun RateBasisChips(selected: String, onSelect: (String) -> Unit) {
         WorkerRateBasis.PER_PIECE -> piece
         else -> ""
     }
-    Text(stringResource(Res.string.field_rate_basis), style = FactoryType.meta)
+    PageText(stringResource(Res.string.field_rate_basis), style = FactoryType.meta)
     FilterChips(listOf(meter, piece), selectedLabel) { label ->
         onSelect(if (label == meter) WorkerRateBasis.PER_METER else WorkerRateBasis.PER_PIECE)
     }
@@ -1464,7 +1460,7 @@ private fun DeliveryForm(
             val left = orders.amountDifference(check.ordered, check.delivered)
             if (left.startsWith("-") || left == "0") null else "$left ${check.unit}"
         }
-        if (remaining != null) Text("${stringResource(Res.string.still_to_deliver)} $remaining", style = FactoryType.meta)
+        if (remaining != null) PageText("${stringResource(Res.string.still_to_deliver)} $remaining", style = FactoryType.meta)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) {
                 LabeledField(
@@ -1636,7 +1632,7 @@ private fun InvoiceScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = FactoryType.screenTitle)
+                PageText(title, style = FactoryType.screenTitle)
                 PillButton(stringResource(Res.string.action_print), Action) {
                     val document = invoiceDocument(
                         title, party?.name.orEmpty(), order, line, yarnHeaders, yarnRows, yarnTotal,
@@ -1667,22 +1663,22 @@ private fun InvoiceScreen(
                     listOf(listOf(line.product, line.quantity, line.rateAmount.ifBlank { "—" })),
                 )
             }
-            Text(stringResource(Res.string.section_yarn), style = FactoryType.section)
+            PageText(stringResource(Res.string.section_yarn), style = FactoryType.section)
             if (yarnRows.isEmpty()) {
-                Text(stringResource(Res.string.empty_invoice_yarn), style = FactoryType.body)
+                PageText(stringResource(Res.string.empty_invoice_yarn), style = FactoryType.body)
             } else {
                 InvoiceTable(yarnHeaders, yarnRows + listOf(yarnTotal))
             }
             if (purchase && yarns.any { it.priceAmount.isBlank() }) {
-                Text(stringResource(Res.string.invoice_yarn_price_missing), style = FactoryType.meta)
+                PageText(stringResource(Res.string.invoice_yarn_price_missing), style = FactoryType.meta)
             }
-            Text(stringResource(Res.string.section_delivery), style = FactoryType.section)
+            PageText(stringResource(Res.string.section_delivery), style = FactoryType.section)
             if (deliveryRows.isEmpty()) {
-                Text(stringResource(Res.string.empty_invoice_deliveries), style = FactoryType.body)
+                PageText(stringResource(Res.string.empty_invoice_deliveries), style = FactoryType.body)
             } else {
                 InvoiceTable(deliveryHeaders, deliveryRows + listOf(deliveryTotal))
             }
-            if (rate.isBlank()) Text(stringResource(Res.string.invoice_rate_missing), style = FactoryType.meta)
+            if (rate.isBlank()) PageText(stringResource(Res.string.invoice_rate_missing), style = FactoryType.meta)
             if (completedJob && variance == null) {
                 val message = when {
                     order.allowedVariance.isBlank() -> stringResource(Res.string.invoice_variance_missing)
@@ -1690,11 +1686,11 @@ private fun InvoiceScreen(
                     yarns.any { it.priceAmount.isBlank() } -> stringResource(Res.string.invoice_yarn_price_missing)
                     else -> null
                 }
-                if (message != null) Text(message, style = FactoryType.meta)
+                if (message != null) PageText(message, style = FactoryType.meta)
             }
             if (varianceRows.isNotEmpty()) {
                 InvoiceTable(varianceHeaders, varianceRows)
-                if (varianceNote.isNotBlank()) Text(varianceNote, style = FactoryType.meta)
+                if (varianceNote.isNotBlank()) PageText(varianceNote, style = FactoryType.meta)
                 if (excessRows.isNotEmpty()) {
                     InvoiceTable(
                         listOf(
@@ -1708,8 +1704,8 @@ private fun InvoiceScreen(
             }
             if (purchase) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(Res.string.invoice_total), style = FactoryType.section)
-                    Text(bill.orEmpty(), style = FactoryType.section)
+                    PageText(stringResource(Res.string.invoice_total), style = FactoryType.section)
+                    PageText(bill.orEmpty(), style = FactoryType.section)
                 }
             }
         }
@@ -1718,6 +1714,7 @@ private fun InvoiceScreen(
 
 @Composable
 private fun InvoiceTable(headers: List<String>, rows: List<List<String>>) {
+    OnSurface {
     Column(
         Modifier
             .fillMaxWidth()
@@ -1725,6 +1722,7 @@ private fun InvoiceTable(headers: List<String>, rows: List<List<String>>) {
     ) {
         InvoiceRow(headers, header = true)
         rows.forEach { InvoiceRow(it, header = false) }
+    }
     }
 }
 
@@ -1738,7 +1736,7 @@ private fun InvoiceRow(cells: List<String>, header: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         cells.forEach { cell ->
-            Text(
+            PageText(
                 cell,
                 style = if (header) FactoryType.caption else FactoryType.meta.copy(color = Ink),
                 modifier = Modifier.weight(1f),

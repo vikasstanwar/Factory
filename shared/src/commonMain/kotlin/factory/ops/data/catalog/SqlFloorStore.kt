@@ -3,6 +3,7 @@ package factory.ops.data.catalog
 import factory.ops.db.FactoryDatabase
 import factory.ops.domain.catalog.FloorStore
 import factory.ops.domain.catalog.LoomRecord
+import factory.ops.domain.catalog.PartyContact
 import factory.ops.domain.catalog.PartyRecord
 import factory.ops.domain.catalog.WorkerLoomAssignment
 import factory.ops.domain.catalog.WorkerPayment
@@ -44,6 +45,25 @@ class SqlFloorStore(private val database: FactoryDatabase) : FloorStore {
 
     override fun updatePartyStatus(id: String, status: String) {
         database.catalogQueries.updatePartyStatus(status, id)
+    }
+
+    override fun updateParty(party: PartyRecord) {
+        database.catalogQueries.updateParty(
+            party.name, party.phone, party.address, party.city, party.region, party.postalCode,
+            party.gstin, party.contactName, party.email, party.id,
+        )
+    }
+
+    override fun listContacts(partyId: String): List<PartyContact> =
+        database.catalogQueries.listContacts(partyId).executeAsList().map {
+            PartyContact(it.id, it.party_id, it.name, it.phone)
+        }
+
+    override fun replaceContacts(partyId: String, contacts: List<PartyContact>) {
+        database.catalogQueries.deleteContacts(partyId)
+        contacts.forEach { contact ->
+            database.catalogQueries.insertContact(contact.id, partyId, contact.name, contact.phone)
+        }
     }
 
     override fun findLoomByCode(factoryId: String, code: String): LoomRecord? =
@@ -92,9 +112,13 @@ class SqlFloorStore(private val database: FactoryDatabase) : FloorStore {
         )
     }
 
+    override fun updateWorkerLoomEnd(id: String, endsOn: String, reason: String) {
+        database.productionQueries.endWorkerLoom(endsOn, reason, id)
+    }
+
     override fun listWorkerLooms(factoryId: String): List<WorkerLoomAssignment> =
         database.productionQueries.listWorkerLooms(factoryId).executeAsList().map {
-            WorkerLoomAssignment(it.id, it.factory_id, it.worker_id, it.loom_id, it.starts_on, it.ends_on)
+            WorkerLoomAssignment(it.id, it.factory_id, it.worker_id, it.loom_id, it.starts_on, it.ends_on, it.end_reason)
         }
 
     override fun countLoomOverlap(loomId: String, startsOn: String, endsOn: String): Long =

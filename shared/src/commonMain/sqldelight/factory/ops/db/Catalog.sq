@@ -42,3 +42,29 @@ updatePartyStatus:
 UPDATE party
 SET status = ?
 WHERE id = ?;
+
+updateParty:
+UPDATE party
+SET name = ?, phone = ?, address = ?, city = ?, region = ?, postal_code = ?, gstin = ?, contact_name = ?, email = ?
+WHERE id = ?;
+
+CREATE TABLE party_contact (
+    id TEXT NOT NULL PRIMARY KEY,
+    party_id TEXT NOT NULL REFERENCES party(id),
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL
+);
+
+insertContact:
+INSERT INTO party_contact(id, party_id, name, phone)
+VALUES (?, ?, ?, ?);
+
+listContacts:
+SELECT id, party_id, name, phone
+FROM party_contact
+WHERE party_id = ?
+ORDER BY name, id;
+
+deleteContacts:
+DELETE FROM party_contact
+WHERE party_id = ?;

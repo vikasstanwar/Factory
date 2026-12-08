@@ -77,7 +77,7 @@ class YarnService(
     }
 
     private fun canReceive(actor: Actor): Boolean =
-        actor.roles.any { it == "STOREKEEPER" || it == "PROCUREMENT" || it == "OWNER" || it == "WEAVING_MASTER" }
+        actor.roles.any { it == "STOREKEEPER" || it == "PROCUREMENT" || it == "OWNER" || it == "WEAVING_MASTER" || it == "PRODUCTION_SUPERVISOR" }
 
     private fun milli(raw: String): Long? {
         val value = raw.trim()

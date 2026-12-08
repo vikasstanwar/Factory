@@ -5,6 +5,7 @@ import factory.ops.domain.catalog.FloorMessages
 import factory.ops.domain.catalog.FloorStore
 import factory.ops.domain.catalog.LoomRecord
 import factory.ops.domain.catalog.Outcome
+import factory.ops.domain.catalog.PartyContact
 import factory.ops.domain.catalog.PartyDetails
 import factory.ops.domain.catalog.WorkerLoomAssignment
 import factory.ops.domain.catalog.WorkerPayment
@@ -33,6 +34,39 @@ class RegisterFloorTest {
     }
 
     @Test
+    fun ownerEditsAPartyAndAddsAContact() {
+        val saved = parties.registerRequestingParty(owner, "Sharma", PartyDetails(phone = "111")) as Outcome.Saved
+        val updated = parties.updateRequestingParty(
+            owner,
+            saved.value.id,
+            "Sharma Textiles",
+            PartyDetails(phone = "222", email = "a@b.com"),
+            listOf("" to "  ", "Mehta" to "333"),
+        ) as Outcome.Saved
+        assertEquals("Sharma Textiles", updated.value.name)
+        assertEquals("222", updated.value.phone)
+        assertEquals(listOf("Mehta" to "333"), parties.contacts(owner, saved.value.id).map { it.name to it.phone })
+        assertEquals(FloorMessages.CANNOT_ADD_PARTY, (parties.updateRequestingParty(worker, saved.value.id, "Nope") as Outcome.Refused).reason)
+        assertEquals(
+            FloorMessages.PHONE_REQUIRED,
+            (parties.updateRequestingParty(admin, saved.value.id, "Sharma Textiles", contacts = listOf("Desk" to " ")) as Outcome.Refused).reason,
+        )
+        val other = parties.registerRequestingParty(admin, "Other") as Outcome.Saved
+        assertEquals(FloorMessages.PARTY_EXISTS, (parties.updateRequestingParty(admin, other.value.id, "Sharma Textiles") as Outcome.Refused).reason)
+        assertEquals(FloorMessages.GST_INVALID, (parties.updateRequestingParty(owner, saved.value.id, "Sharma Textiles", PartyDetails(gstin = "123")) as Outcome.Refused).reason)
+    }
+
+    @Test
+    fun ownerEditsAWorker() {
+        val saved = parties.registerWorker(admin, "Raju", PartyDetails(phone = "444")) as Outcome.Saved
+        val updated = parties.updateWorker(owner, saved.value.id, "Raju Desai", PartyDetails(city = "Surat"), listOf("Home" to "555")) as Outcome.Saved
+        assertEquals("Raju Desai", updated.value.name)
+        assertEquals("Surat", updated.value.city)
+        assertEquals(listOf("Home" to "555"), parties.contacts(admin, saved.value.id).map { it.name to it.phone })
+        assertEquals(FloorMessages.CANNOT_ADD_WORKER, (parties.updateWorker(master, saved.value.id, "X") as Outcome.Refused).reason)
+    }
+
+    @Test
     fun inactivePartyCannotStartAnOrder() {
         val saved = parties.registerRequestingParty(admin, "Mehta") as Outcome.Saved
         parties.deactivateRequestingParty(admin, saved.value.id)
@@ -54,6 +88,20 @@ class RegisterFloorTest {
         val refused = looms.setLoomStatus(admin, saved.value.id, "RETIRED")
         assertEquals(FloorMessages.LOOM_OPEN, (refused as Outcome.Refused).reason)
         assertEquals("AVAILABLE", store.findLoom(saved.value.id)?.status)
+    }
+
+    @Test
+    fun endingAnAssignmentStopsItOnToday() {
+        val loom = (looms.registerLoom(admin, "3", "Rapier") as Outcome.Saved).value
+        val person = (parties.registerWorker(admin, "Raju") as Outcome.Saved).value
+        val assigned = looms.assignWorker(master, person.id, loom.id, "2026-12-01", "2026-12-20") as Outcome.Saved
+        assertEquals(FloorMessages.CANNOT_ASSIGN, (looms.endAssignment(worker, assigned.value.id, "Worker moved") as Outcome.Refused).reason)
+        assertEquals(FloorMessages.REASON_REQUIRED, (looms.endAssignment(master, assigned.value.id, "  ") as Outcome.Refused).reason)
+        val ended = looms.endAssignment(master, assigned.value.id, "Worker moved") as Outcome.Saved
+        assertEquals("2026-12-03", ended.value.endsOn)
+        assertEquals("Worker moved", ended.value.endReason)
+        val later = looms.assignWorker(owner, person.id, loom.id, "2026-12-04", "2026-12-20")
+        assertIs<Outcome.Saved<WorkerLoomAssignment>>(later)
     }
 
     @Test
@@ -153,6 +201,7 @@ private class MemoryFloor : FloorStore {
         "user-worker" to "factory-pilot",
     )
     private val parties = mutableListOf<PartyRecord>()
+    private val contacts = mutableListOf<PartyContact>()
     private val looms = mutableListOf<LoomRecord>()
     private val allocations = mutableListOf<Triple<String, String, String?>>()
     private val workerLooms = mutableListOf<WorkerLoomAssignment>()
@@ -172,6 +221,15 @@ private class MemoryFloor : FloorStore {
     override fun updatePartyStatus(id: String, status: String) {
         val index = parties.indexOfFirst { it.id == id }
         parties[index] = parties[index].copy(status = status)
+    }
+    override fun updateParty(party: PartyRecord) {
+        val index = parties.indexOfFirst { it.id == party.id }
+        parties[index] = party
+    }
+    override fun listContacts(partyId: String) = contacts.filter { it.partyId == partyId }
+    override fun replaceContacts(partyId: String, contacts: List<PartyContact>) {
+        this.contacts.removeAll { it.partyId == partyId }
+        this.contacts += contacts
     }
     override fun findLoomByCode(factoryId: String, code: String) =
         looms.firstOrNull { it.factoryId == factoryId && it.code == code }
@@ -194,6 +252,10 @@ private class MemoryFloor : FloorStore {
     }
     override fun insertWorkerLoom(assignment: WorkerLoomAssignment) {
         workerLooms += assignment
+    }
+    override fun updateWorkerLoomEnd(id: String, endsOn: String, reason: String) {
+        val index = workerLooms.indexOfFirst { it.id == id }
+        workerLooms[index] = workerLooms[index].copy(endsOn = endsOn, endReason = reason)
     }
     override fun listWorkerLooms(factoryId: String) = workerLooms.filter { it.factoryId == factoryId }
     override fun listWorkerPayments(factoryId: String): List<WorkerPayment> = emptyList()

@@ -2,10 +2,11 @@ package factory.ops.ui.orders
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import factory.ops.ui.components.pageScroll
-import androidx.compose.material3.Text
+import factory.ops.ui.components.PageText
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,14 +21,17 @@ import factory.ops.domain.catalog.PartyDetails
 import factory.ops.domain.catalog.PartyRecord
 import factory.ops.domain.catalog.PartyService
 import factory.ops.ui.AppBackHandler
+import factory.ops.ui.components.ContactFields
 import factory.ops.ui.components.DetailLine
 import factory.ops.ui.components.LabeledField
+import factory.ops.ui.components.PillButton
 import factory.ops.ui.components.RecordCard
 import factory.ops.ui.components.RegisterAction
 import factory.ops.ui.components.SearchField
 import factory.ops.ui.components.StatusTone
 import factory.ops.ui.resources.Res
 import factory.ops.ui.resources.*
+import factory.ops.ui.theme.Action
 import factory.ops.ui.theme.Bad
 import factory.ops.ui.theme.FactoryType
 import org.jetbrains.compose.resources.stringResource
@@ -36,7 +40,9 @@ import org.jetbrains.compose.resources.stringResource
 fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
+    var editingId by remember { mutableStateOf<String?>(null) }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var contacts by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var name by remember { mutableStateOf("") }
     var contact by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -71,6 +77,23 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
         region = ""
         postal = ""
         gstin = ""
+        contacts = emptyList()
+        editingId = null
+    }
+    fun openEdit(party: PartyRecord) {
+        editing = true
+        editingId = party.id
+        name = party.name
+        contact = party.contactName.orEmpty()
+        phone = party.phone.orEmpty()
+        email = party.email.orEmpty()
+        address = party.address.orEmpty()
+        city = party.city.orEmpty()
+        region = party.region.orEmpty()
+        postal = party.postalCode.orEmpty()
+        gstin = party.gstin.orEmpty()
+        contacts = parties.contacts(actor, party.id).map { it.name to it.phone }
+        error = null
     }
     val all = parties.list(actor, "CUSTOMER")
     val rows = all.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -93,10 +116,16 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
                     LabeledField(stringResource(Res.string.field_region), region, { region = it; error = null })
                     LabeledField(stringResource(Res.string.field_postal), postal, { postal = it; error = null }, keyboard = KeyboardType.Number)
                     LabeledField(stringResource(Res.string.field_gst), gstin, { gstin = it; error = null })
+                    ContactFields(contacts) { contacts = it; error = null }
                 }
                 selected != null -> {
-                    Text(selected.name, style = FactoryType.screenTitle)
-                    Text(if (selected.status == "ACTIVE") active else inactive, style = FactoryType.meta)
+                    PageText(selected.name, style = FactoryType.screenTitle)
+                    PageText(if (selected.status == "ACTIVE") active else inactive, style = FactoryType.meta)
+                    if (canEdit) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            PillButton(stringResource(Res.string.action_edit), Action) { openEdit(selected) }
+                        }
+                    }
                     DetailLine(stringResource(Res.string.field_contact), selected.contactName)
                     DetailLine(stringResource(Res.string.field_phone), selected.phone)
                     DetailLine(stringResource(Res.string.field_email), selected.email)
@@ -105,11 +134,15 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
                     DetailLine(stringResource(Res.string.field_region), selected.region)
                     DetailLine(stringResource(Res.string.field_postal), selected.postalCode)
                     DetailLine(stringResource(Res.string.field_gst), selected.gstin)
+                    val phoneLabel = stringResource(Res.string.field_phone)
+                    parties.contacts(actor, selected.id).forEach { extra ->
+                        DetailLine(extra.name.ifBlank { phoneLabel }, extra.phone)
+                    }
                 }
                 else -> {
                     SearchField(query, { query = it }, stringResource(Res.string.search_hint))
                     if (rows.isEmpty()) {
-                        Text(stringResource(Res.string.empty_parties), style = FactoryType.body)
+                        PageText(stringResource(Res.string.empty_parties), style = FactoryType.body)
                     }
                     rows.forEach { party ->
                         PartyCard(party, active, inactive) { selectedId = party.id; error = null }
@@ -117,7 +150,7 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
                 }
             }
             if (error != null) {
-                Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+                PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
             }
         }
         if (canEdit) {
@@ -130,13 +163,21 @@ fun PartiesScreen(parties: PartyService, actor: Actor, canEdit: Boolean, modifie
         RegisterAction(label, enabled = !editing || name.isNotBlank()) {
             error = null
             when {
-                editing -> when (val result = parties.registerRequestingParty(actor, name, partyDetails())) {
-                    is Outcome.Saved -> {
-                        editing = false
-                        clearForm()
-                        selectedId = result.value.id
+                editing -> {
+                    val currentId = editingId
+                    val result = if (currentId == null) {
+                        parties.registerRequestingParty(actor, name, partyDetails(), contacts)
+                    } else {
+                        parties.updateRequestingParty(actor, currentId, name, partyDetails(), contacts)
                     }
-                    is Outcome.Refused -> error = result.reason
+                    when (result) {
+                        is Outcome.Saved -> {
+                            editing = false
+                            clearForm()
+                            selectedId = result.value.id
+                        }
+                        is Outcome.Refused -> error = result.reason
+                    }
                 }
                 selected?.status == "ACTIVE" -> when (val result = parties.deactivateRequestingParty(actor, selected.id)) {
                     is Outcome.Saved -> selectedId = result.value.id

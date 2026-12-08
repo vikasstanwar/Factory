@@ -21,7 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import factory.ops.ui.components.pageScroll
-import androidx.compose.material3.Text
+import factory.ops.ui.components.OnSurface
+import factory.ops.ui.components.PageText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -155,7 +156,7 @@ fun YarnScreen(
                             party.contains(needle, ignoreCase = true) || lots.any { it.lot.contains(needle, ignoreCase = true) }
                     }.sortedBy { balance -> knownOrders.firstOrNull { it.id == balance.orderId }?.reference.orEmpty() }
                     if (shown.isEmpty()) {
-                        Text(stringResource(Res.string.empty_yarn_received), style = FactoryType.body)
+                        PageText(stringResource(Res.string.empty_yarn_received), style = FactoryType.body)
                     }
                     val partyOf = parties.list(actor, "CUSTOMER")
                     shown.groupBy { balance -> knownOrders.firstOrNull { it.id == balance.orderId }?.partyId.orEmpty() }
@@ -163,12 +164,13 @@ fun YarnScreen(
                         .sortedBy { (partyId, _) -> partyOf.firstOrNull { it.id == partyId }?.name.orEmpty() }
                         .forEach { (partyId, partyBalances) ->
                         val partyName = partyOf.firstOrNull { it.id == partyId }?.name.orEmpty().ifBlank { partyId }
+                        OnSurface {
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .raisedCard(),
                         ) {
-                            Text(
+                            PageText(
                                 partyName,
                                 Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                                 style = FactoryType.section,
@@ -230,6 +232,7 @@ fun YarnScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -267,8 +270,8 @@ fun YarnScreen(
                     },
                     {
                         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(Res.string.field_yarn_value), style = FactoryType.meta)
-                            Text(orders.price(quantity, yarnPrice).orEmpty(), style = FactoryType.body)
+                            PageText(stringResource(Res.string.field_yarn_value), style = FactoryType.meta)
+                            PageText(orders.price(quantity, yarnPrice).orEmpty(), style = FactoryType.body)
                         }
                     },
                 )
@@ -294,7 +297,7 @@ fun YarnScreen(
                     { LabeledField(stringResource(Res.string.field_driver_phone), driverPhone, { driverPhone = it; error = null }, keyboard = KeyboardType.Phone) },
                 )
             }
-            if (receiving && error != null) Text(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
+            if (receiving && error != null) PageText(error.orEmpty(), style = FactoryType.meta.copy(color = Bad))
         }
         Box(
             Modifier.align(Alignment.BottomEnd).onGloballyPositioned { actionBarPx = it.size.height },
@@ -389,9 +392,9 @@ private fun YarnTotalsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(party, Modifier.weight(1.35f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(party, Modifier.weight(1.35f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
         listOf(received, used, remaining).forEach { cell ->
-            Text(cell, Modifier.weight(1f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            PageText(cell, Modifier.weight(1f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -408,15 +411,16 @@ private fun YarnEntryRow(entry: String, date: String, amount: String, thread: St
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(entry, Modifier.width(32.dp), style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(date, Modifier.width(56.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(amount, Modifier.width(36.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        Text(thread, Modifier.weight(1f), style = label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PageText(entry, Modifier.width(32.dp), style = FactoryType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(date, Modifier.width(56.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(amount, Modifier.width(36.dp), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        PageText(thread, Modifier.weight(1f), style = label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun YarnFieldTable(rows: List<Pair<String, String>>) {
+    OnSurface {
     Column(
         Modifier.fillMaxWidth().raisedCard(),
     ) {
@@ -427,10 +431,11 @@ private fun YarnFieldTable(rows: List<Pair<String, String>>) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(label, Modifier.weight(1f), style = FactoryType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(value, Modifier.weight(1.4f), style = FactoryType.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                PageText(label, Modifier.weight(1f), style = FactoryType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                PageText(value, Modifier.weight(1.4f), style = FactoryType.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
     }
 }
 
@@ -445,8 +450,8 @@ private fun YarnReceiptDetail(
 ) {
     val order = orders.firstOrNull { it.id == receipt.orderId }
     val party = parties.list(actor, "CUSTOMER").firstOrNull { it.id == receipt.partyId }
-    Text(receipt.lot, style = FactoryType.screenTitle)
-    Text(stringResource(Res.string.section_yarn), style = FactoryType.section)
+    PageText(receipt.lot, style = FactoryType.screenTitle)
+    PageText(stringResource(Res.string.section_yarn), style = FactoryType.section)
     val priceLabel = stringResource(Res.string.field_yarn_price)
     val valueLabel = stringResource(Res.string.field_yarn_value)
     YarnFieldTable(
@@ -465,7 +470,7 @@ private fun YarnReceiptDetail(
             stringResource(Res.string.field_yarn_form) to receipt.form.orEmpty(),
         ).filter { (label, text) -> (label != priceLabel && label != valueLabel) || text.isNotBlank() },
     )
-    Text(stringResource(Res.string.section_delivery), style = FactoryType.section)
+    PageText(stringResource(Res.string.section_delivery), style = FactoryType.section)
     YarnFieldTable(
         listOf(
             stringResource(Res.string.field_vehicle) to receipt.vehicleNumber.orEmpty(),
@@ -509,7 +514,7 @@ private fun YarnUseDetail(
     } else {
         stringResource(Res.string.grams_per_meter)
     }
-    Text(stringResource(Res.string.yarn_used), style = FactoryType.screenTitle)
+    PageText(stringResource(Res.string.yarn_used), style = FactoryType.screenTitle)
     YarnFieldTable(
         listOf(
             stringResource(Res.string.field_date) to entry.workedOn,
@@ -522,7 +527,7 @@ private fun YarnUseDetail(
             grams to entry.gramsPerUnit.orEmpty(),
             stringResource(Res.string.field_rate_amount) to listOf(entry.rateAmount, basis).filter { it.isNotBlank() }.joinToString(" "),
             stringResource(Res.string.field_payable) to orders.payable(entry).orEmpty(),
-        ),
+        ) + listOfNotNull(entry.comment?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.field_comment) to it }),
     )
     entry.image?.takeIf { it.isNotEmpty() }?.let { AttachedImage(it) }
 }
@@ -531,9 +536,9 @@ private fun YarnUseDetail(
 internal fun PartyList(parties: List<PartyRecord>, selectedId: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val selected = parties.firstOrNull { it.id == selectedId }
-    Text(stringResource(Res.string.link_parties), style = FactoryType.meta)
+    PageText(stringResource(Res.string.link_parties), style = FactoryType.meta)
     if (parties.isEmpty()) {
-        Text(stringResource(Res.string.empty_parties), style = FactoryType.body)
+        PageText(stringResource(Res.string.empty_parties), style = FactoryType.body)
         return
     }
     Row(
@@ -548,7 +553,7 @@ internal fun PartyList(parties: List<PartyRecord>, selectedId: String, onSelect:
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        PageText(
             selected?.name ?: stringResource(Res.string.choose_party),
             style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink),
         )
@@ -575,8 +580,8 @@ internal fun PartyList(parties: List<PartyRecord>, selectedId: String, onSelect:
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(party.name, style = FactoryType.body.copy(color = if (chosen) Action else Ink))
-                    if (!party.phone.isNullOrBlank()) Text(party.phone.orEmpty(), style = FactoryType.meta)
+                    PageText(party.name, style = FactoryType.body.copy(color = if (chosen) Action else Ink))
+                    if (!party.phone.isNullOrBlank()) PageText(party.phone.orEmpty(), style = FactoryType.meta)
                 }
             }
         }
@@ -587,9 +592,9 @@ internal fun PartyList(parties: List<PartyRecord>, selectedId: String, onSelect:
 private fun OrderList(orders: List<CustomerOrder>, selectedId: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val selected = orders.firstOrNull { it.id == selectedId }
-    Text(stringResource(Res.string.field_order), style = FactoryType.meta)
+    PageText(stringResource(Res.string.field_order), style = FactoryType.meta)
     if (orders.isEmpty()) {
-        Text(stringResource(Res.string.empty_party_orders), style = FactoryType.body)
+        PageText(stringResource(Res.string.empty_party_orders), style = FactoryType.body)
         return
     }
     Row(
@@ -604,11 +609,11 @@ private fun OrderList(orders: List<CustomerOrder>, selectedId: String, onSelect:
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        PageText(
             selected?.reference ?: stringResource(Res.string.choose_order),
             style = FactoryType.body.copy(color = if (selected == null) InkMuted else Ink),
         )
-        if (selected != null) Text(selected.dueOn, style = FactoryType.meta)
+        if (selected != null) PageText(selected.dueOn, style = FactoryType.meta)
     }
     if (open) {
         Column(
@@ -632,8 +637,8 @@ private fun OrderList(orders: List<CustomerOrder>, selectedId: String, onSelect:
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(order.reference, style = FactoryType.body.copy(color = if (chosen) Action else Ink))
-                    Text(order.dueOn, style = FactoryType.meta)
+                    PageText(order.reference, style = FactoryType.body.copy(color = if (chosen) Action else Ink))
+                    PageText(order.dueOn, style = FactoryType.meta)
                 }
             }
         }
@@ -692,7 +697,7 @@ private fun YarnColorField(value: String, onValueChange: (String) -> Unit) {
                                 .background(swatch(color.hex))
                                 .border(1.dp, Line, RoundedCornerShape(4.dp)),
                         )
-                        Text(color.label, style = FactoryType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PageText(color.label, style = FactoryType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
